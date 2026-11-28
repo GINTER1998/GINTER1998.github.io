@@ -1,12 +1,14 @@
 /* Hallmark checked: surface: absolute; photography; genre: editorial; theme: existing GINTER STUDIO; nav: original inline; footer: studio links. */
 /* Critique: photographs lead, series names navigate, source proportions determine each spread. */
-@import url('viewer.css?v=20261128-light');
+@import url('viewer.css?v=20261128-original-colours');
 @font-face { font-family: Poppins; src: url('assets/poppins-regular.ttf') format('truetype'); font-weight: 400; font-display: swap; }
 :root {
-  --photo-paper: #eceeed;
-  --photo-ink: #13181c;
-  --photo-muted: #686b6f;
-  --photo-rule: #c4c9c7;
+  --photo-paper: #080c10;
+  --photo-ink: #f5f5f5;
+  --photo-muted: #aab5be;
+  --photo-rule: #2b3a44;
+  --photo-nav-paper: #020203;
+  --photo-nav-ink: #f5f5f5;
   --photo-face: Poppins, Arial, sans-serif;
   --photo-gutter: 6%;
   --photo-gap: 32px;
@@ -24,7 +26,8 @@ img { display: block; max-width: 100%; height: auto; }
 h1, h2 { margin: 0; font-weight: 400; min-width: 0; overflow-wrap: break-word; text-wrap: balance; }
 .skip { position: absolute; transform: translateY(-200%); padding: 16px; background: var(--photo-ink); color: var(--photo-paper); z-index: 10; }
 .skip:focus { transform: none; }
-.site-header { height: 68px; padding: 0 3%; display: flex; align-items: center; gap: 40px; }
+.site-header { height: 68px; padding: 0 3%; display: flex; align-items: center; gap: 40px; background: var(--photo-nav-paper); color: var(--photo-nav-ink); }
+.site-header a:focus-visible { outline-color: var(--photo-nav-ink); }
 .brand { font-size: 18px; letter-spacing: -.7px; white-space: nowrap; }
 .site-header nav { display: flex; gap: 24px; font-size: 14px; }
 .site-header nav a { display: flex; align-items: center; min-height: 44px; white-space: nowrap; }

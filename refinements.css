@@ -1,7 +1,7 @@
 /* Hallmark checked: polish; brand: original light Poppins portfolio; nav: original inline; footer: original studio close. */
 /* Critique: remove repeated labels and decorative numbering while retaining the owner's layout and interactive opening. */
 /* User-directed exceptions: original wordmark, black surface and navigation retain their established styling. */
-@import url('viewer.css?v=20261128-light');
+@import url('viewer.css?v=20261128-original-colours');
 :root {
   --studio-paper: #eceeed;
   --studio-ink: #13181c;
@@ -9,34 +9,33 @@
   --studio-rule: #c4c9c7;
   --studio-about: #f0f0ef;
   --studio-archive: #e7e8e8;
+  --studio-nav-paper: #020203;
+  --studio-nav-ink: #f5f5f5;
+  --studio-dark-paper: #07090b;
+  --studio-footer-paper: #030405;
+  --studio-dark-muted: #969a9e;
   --studio-face: Poppins, Arial, sans-serif;
 }
 html, body { overflow-x: clip; }
 /* Restore the original light surfaces without changing page geometry. */
-body, .site-header, .selected-work, footer { background: var(--studio-paper); color: var(--studio-ink); }
+body { background: var(--studio-dark-paper); color: var(--studio-nav-ink); }
+.selected-work { background: var(--studio-paper); color: var(--studio-ink); }
+footer { background: var(--studio-footer-paper); color: var(--studio-nav-ink); }
+footer .section-label { color: var(--studio-dark-muted); }
+.site-header, .project-header { background: var(--studio-nav-paper); color: var(--studio-nav-ink); }
 .site-header nav a:hover { border-color: currentColor; }
 .about { background: var(--studio-about); color: var(--studio-ink); }
 .archive { background: var(--studio-archive); color: var(--studio-ink); }
 .bio p, .archive-intro p, .section-label, .about .section-label, .archive .section-label,
-.work-card-meta > p, .medium, .footer-base { color: var(--studio-muted); }
+.work-card-meta > p, .medium { color: var(--studio-muted); }
 .bio p.bio-lead { color: var(--studio-ink); }
-.filter-bar, .project-list, details, .mentions, .footer-base, .project-footer,
-.project-header, .project-credits, .project-gallery-head { border-color: var(--studio-rule); }
 .work-card-image { background: transparent; }
-a:focus-visible, button:focus-visible, summary:focus-visible,
-:is(.site-header, .selected-work, .archive, .about) a:focus-visible,
+a:focus-visible, button:focus-visible, summary:focus-visible { outline-color: var(--studio-nav-ink); }
+:is(.selected-work, .archive, .about) a:focus-visible,
 .archive summary:focus-visible { outline-color: var(--studio-ink); }
 summary:hover h3 { color: var(--studio-ink); }
-.project-page { background: var(--studio-paper); color: var(--studio-ink); }
-.project-image-button { background: transparent; }
-.project-image-button:focus-visible { outline-color: var(--studio-ink); }
-.project-kicker, .project-subtitle, .project-copy p, .project-section-label,
-.project-cover figcaption, .project-gallery figcaption, .project-note,
-.project-footer span, .project-gallery-head p { color: var(--studio-muted); }
-.project-copy p.lead, .project-credits dd { color: var(--studio-ink); }
-.project-page .project-small { color: var(--studio-muted) !important; }
-.project-back:hover, .project-footer a:hover, .project-inline-link:hover { color: var(--studio-ink); }
-.project-inline-link:hover { border-color: currentColor; }
+.site-header a:focus-visible, .project-header a:focus-visible { outline-color: var(--studio-nav-ink); }
+.project-header .project-back:hover { color: var(--studio-nav-ink); }
 
 .ocean-intro .photography-entry { margin-left: 32px; }
 .ocean-enter { font-size: 14px; letter-spacing: 0; }
@@ -96,7 +95,7 @@ summary:hover h3 { color: var(--studio-ink); }
 .page-end { display: flex; gap: 32px; flex-wrap: wrap; }
 .simple-footer { display: flex; justify-content: space-between; gap: 24px; padding: 32px 6%; }
 
-.project-credits dt { font-size: 14px; text-transform: none; letter-spacing: 0; color: var(--studio-muted); }
+.project-credits dt { font-size: 14px; text-transform: none; letter-spacing: 0; }
 .project-credits dd { font-size: 16px; }
 .project-zoom-label { font-size: 13px; text-transform: none; letter-spacing: 0; }
 .project-cover figcaption, .project-gallery figcaption, .project-note { font-size: 14px; }
