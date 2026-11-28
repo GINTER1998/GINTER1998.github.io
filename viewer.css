@@ -1,0 +1,48 @@
+/* Hallmark checked: surface: absolute; shared full-image viewer; brand: original light Poppins portfolio. */
+/* Critique: maintain the complete frame and restore the reader's exact place on close. */
+:root {
+  --viewer-paper: #eceeed;
+  --viewer-ink: #13181c;
+  --viewer-muted: #686b6f;
+  --viewer-rule: #c4c9c7;
+}
+body.viewer-open { overflow-y: hidden; scrollbar-gutter: stable; }
+.image-viewer {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  padding: 24px 3%;
+  color: var(--viewer-ink);
+  background: var(--viewer-paper);
+  display: none;
+  flex-direction: column;
+  gap: 16px;
+  overscroll-behavior: contain;
+}
+.image-viewer[open] { display: flex; }
+.image-viewer::backdrop { background: var(--viewer-paper); }
+.viewer-top, .viewer-bottom { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-shrink: 0; font-size: 14px; letter-spacing: 0; }
+.viewer-top { justify-content: flex-end; }
+#viewer-count { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.image-viewer button, .image-viewer .viewer-file { min-height: 44px; padding: 8px 0; background: transparent; color: var(--viewer-ink); border: 0; border-radius: 0; box-shadow: none; font: inherit; text-decoration: none; }
+.image-viewer .viewer-file { border-color: transparent; display: flex; align-items: center; }
+.image-viewer button:hover, .image-viewer .viewer-file:hover { text-decoration: underline; text-underline-offset: 4px; }
+.image-viewer button:active { opacity: .7; }
+.image-viewer button:disabled { opacity: .35; cursor: default; text-decoration: none; }
+.image-viewer :focus-visible { outline: 2px solid var(--viewer-ink); outline-offset: 4px; }
+.image-viewer figure { flex: 1; min-height: 0; margin: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; }
+.image-viewer img { display: block; width: auto; height: auto; max-width: 100%; max-height: calc(100dvh - 192px); object-fit: contain; min-height: 0; }
+.viewer-status { color: var(--viewer-muted); font-size: 14px; line-height: 1.6; text-align: center; margin: 0; max-width: 60ch; }
+.viewer-status:empty { display: none; }
+@media (max-width: 40rem) {
+  .image-viewer { padding: 16px; }
+  .viewer-top, .viewer-bottom { font-size: 13px; }
+  .image-viewer button, .image-viewer .viewer-file { padding: 8px 0; }
+}
+
+html:has(.image-viewer[open]) { overflow-y: hidden; }

@@ -1,2 +1,52 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#080a0c"><title>Photography — GINTER STUDIO</title><link rel="stylesheet" href="style.css"></head><body class="photography-page"><a class="skip" href="#photographs">Skip to photographs</a><header class="site-header"><a class="brand" href="index.html#home">GINTER STUDIO</a><nav aria-label="Main navigation"><a href="index.html#work">BACK TO WORK ↗</a><a href="index.html#about">ABOUT</a><a href="index.html#contact">CONTACT</a></nav></header><main><section class="photo-intro section-pad"><div class="section-label"><span>PHOTOGRAPHY</span><span>A SELECTED COLLECTION</span></div><h1>STILL<br>LOOKING <span>*</span></h1><p>Places, light, and moments held in a frame.</p><div class="photo-filters" id="photo-filters" role="group" aria-label="Filter photographs"></div><p id="photo-count" role="status"></p></section><section class="photo-grid" id="photographs" aria-label="Photograph collection"></section><noscript><p class="section-pad"><a href="assets/original-dunes.jpg">View the original homepage photograph</a></p></noscript><section class="photo-end section-pad"><p>Continue exploring</p><a href="projects/polaris.html">INSTALLATION &amp; IMMERSIVE MEDIA ↗</a><a href="index.html#work">BACK TO ALL WORK ←</a></section></main><footer class="photo-footer"><span>GINTER STUDIO</span><a href="https://www.instagram.com/ginter_studio/" target="_blank" rel="noopener">INSTAGRAM ↗</a></footer><script type="module" src="photography.js"></script></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#eceeed">
+  <meta name="description" content="Photography by Jialong Xu, GINTER STUDIO. Landscape and automotive collections.">
+  <title>Photography | GINTER STUDIO</title>
+  <link rel="stylesheet" href="photography.css?v=20261128-independent">
+</head>
+<body class="photography-page">
+  <a class="skip" href="#main">Skip to photographs</a>
+  <header class="site-header">
+    <a class="brand" href="index.html#home">GINTER STUDIO</a>
+    <nav aria-label="Main navigation">
+      <a href="photography.html" aria-current="page">Photography</a>
+      <a href="projects.html">Projects</a>
+      <a href="index.html#about">About</a>
+      <a href="index.html#contact">Contact</a>
+    </nav>
+  </header>
+  <main id="main">
+    <section id="series-index" aria-labelledby="index-title">
+      <div class="photography-heading"><h1 id="index-title">Photography</h1></div>
+      <div class="series-covers" id="series-covers"></div>
+      <noscript>
+        <p>Landscapes</p>
+        <a href="assets/landscape-04.jpg"><img src="assets/landscape-04.jpg" alt="A rocky shoreline at dusk" width="2200" height="1237"></a>
+        <p>Automotive</p>
+        <a href="assets/automotive-01.jpg"><img src="assets/automotive-01.jpg" alt="A blue sports car in a desert landscape" width="2200" height="1467" loading="lazy"></a>
+      </noscript>
+    </section>
+    <section id="series-page" aria-labelledby="series-title" hidden>
+      <div class="photography-heading series-heading">
+        <a href="photography.html" class="all-series">All series</a>
+        <div class="series-title-row">
+          <h1 id="series-title"></h1>
+          <nav aria-label="Series view" class="view-controls">
+            <a id="gallery-link" href="?view=gallery" aria-current="page">Gallery</a>
+            <a id="index-link" href="?view=index">Index</a>
+          </nav>
+        </div>
+      </div>
+      <div id="album" class="album"></div>
+      <div id="thumbnail-index" class="thumbnail-index" aria-label="Photograph index" hidden></div>
+      <div class="series-end"><p id="series-credit"></p><a id="next-series" href="photography.html">All series</a></div>
+    </section>
+  </main>
+  <footer class="photography-footer"><a href="index.html">GINTER STUDIO</a><a href="https://www.instagram.com/ginter_studio/" target="_blank" rel="noopener">Instagram</a></footer>
+  <script type="module" src="photography.js?v=20261128-independent"></script>
+</body>
+</html>

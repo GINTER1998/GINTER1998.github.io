@@ -1,14 +1,130 @@
-import {photographs} from './photography-data.js';
-const grid=document.querySelector('#photographs');
-const groups=['All frames',...new Set(photographs.map(p=>p.series))];
-for(const [i,p] of photographs.entries()){
- const figure=document.createElement('figure');figure.dataset.series=p.series;
- const button=document.createElement('button');button.type='button';button.className='photo-open';button.dataset.viewer='';button.dataset.viewerGroup='photography';button.dataset.viewerSrc=p.src;button.dataset.viewerCaption=p.title+' — '+p.caption;button.setAttribute('aria-label','View photograph: '+p.title);
- const img=document.createElement('img');img.src=p.src;img.alt=p.alt;if(p.width)img.width=p.width;if(p.height)img.height=p.height;img.loading=i<2?'eager':'lazy';img.decoding='async';button.append(img);
- const caption=document.createElement('figcaption');const name=document.createElement('span');name.textContent=p.title;const series=document.createElement('span');series.textContent=p.series;caption.append(name,series);figure.append(button,caption);grid.append(figure);
+import { photographs, series } from './photography-data.js?v=20261128-independent';
+import { photoAssets } from './photo-assets.js';
+import { initViewer } from './viewer.js?v=20261128-independent';
+
+const photoById = new Map(photographs.map(photo => [photo.id, photo]));
+const params = new URLSearchParams(location.search);
+const selected = series.find(item => item.title === params.get('series') || item.id === params.get('series'));
+const covers = document.querySelector('#series-covers');
+const album = document.querySelector('#album');
+const index = document.querySelector('#thumbnail-index');
+const galleryLink = document.querySelector('#gallery-link');
+const indexLink = document.querySelector('#index-link');
+
+function imageFor(photo, sizes, priority = false, thumbnail = false) {
+  const image = document.createElement('img');
+  const variants = photoAssets[photo.id] || [];
+  image.src = thumbnail && variants.length ? variants[0].src : photo.src;
+  if (variants.length) {
+    image.srcset = [...variants.map(asset => `${asset.src} ${asset.width}w`), `${photo.src} ${photo.width}w`].join(', ');
+    image.sizes = sizes;
+  }
+  image.width = photo.width;
+  image.height = photo.height;
+  image.alt = photo.alt;
+  image.loading = priority ? 'eager' : 'lazy';
+  image.decoding = 'async';
+  if (priority) image.fetchPriority = 'high';
+  return image;
 }
-const filters=document.querySelector('#photo-filters');
-function select(group){let count=0;for(const f of grid.children){f.hidden=group!=='All frames'&&f.dataset.series!==group;if(!f.hidden)count++;}filters.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.textContent===group)));document.querySelector('#photo-count').textContent=count+' photograph'+(count===1?'':'s');const url=new URL(location.href);if(group==='All frames')url.searchParams.delete('series');else url.searchParams.set('series',group);history.replaceState(null,'',url);}
-for(const group of groups){const b=document.createElement('button');b.type='button';b.textContent=group;b.addEventListener('click',()=>select(group));filters.append(b);}
-const requested=new URLSearchParams(location.search).get('series');select(groups.includes(requested)?requested:'All frames');
-await import('./viewer.js');
+
+for (const [position, collection] of series.entries()) {
+  const photo = photoById.get(collection.cover);
+  const link = document.createElement('a');
+  link.href = `?series=${encodeURIComponent(collection.title)}`;
+  link.className = 'series-cover';
+  const heading = document.createElement('h2');
+  heading.textContent = collection.title;
+  link.append(imageFor(photo, '(max-width: 640px) 88vw, 43vw', !selected && position === 0), heading);
+  covers.append(link);
+}
+
+if (selected) {
+  document.querySelector('#series-index').hidden = true;
+  document.querySelector('#series-page').hidden = false;
+  document.querySelector('#series-title').textContent = selected.title;
+  document.querySelector('#series-credit').textContent = selected.credit || '';
+  document.title = `${selected.title} | GINTER STUDIO`;
+
+  const spreads = (selected.spreads || []).map(spread => [...spread]);
+  const placed = new Set(spreads.flat());
+  // New photographs appear automatically until the owner places them in a spread.
+  for (const photo of photographs.filter(item => item.series === selected.title)) {
+    if (!placed.has(photo.id)) spreads.push([photo.id]);
+  }
+  let position = 0;
+  for (const ids of spreads) {
+    const spread = document.createElement('div');
+    spread.className = ids.length === 1 ? 'spread single' : 'spread pair';
+    const spreadPhotos = ids.map(id => photoById.get(id));
+    if (ids.length === 2) {
+      // Equal image heights across a pair, with each source aspect ratio intact.
+      const ratios = spreadPhotos.map(photo => photo.width / photo.height);
+      spread.style.gridTemplateColumns = ratios.map(ratio => `minmax(0, ${ratio}fr)`).join(' ');
+    }
+    for (const photo of spreadPhotos) {
+      const figure = document.createElement('figure');
+      figure.id = `photo-${photo.id}`;
+      figure.tabIndex = -1;
+      if (photo.height > photo.width) figure.className = 'portrait';
+      const link = document.createElement('a');
+      link.className = 'photo-open';
+      link.href = photo.src;
+      link.dataset.viewer = '';
+      link.dataset.viewerSrc = photo.src;
+      link.dataset.viewerGroup = selected.id;
+      link.setAttribute('aria-label', `View photograph: ${photo.alt}`);
+      const sizes = ids.length === 1 ? '88vw' : `(max-width: 640px) 88vw, ${Math.round(88 * (photo.width / photo.height) / spreadPhotos.reduce((sum, item) => sum + item.width / item.height, 0))}vw`;
+      link.append(imageFor(photo, sizes, position === 0 && params.get('view') !== 'index'));
+      figure.append(link);
+      spread.append(figure);
+
+      const thumbnail = document.createElement('a');
+      thumbnail.href = `?series=${encodeURIComponent(selected.title)}#photo-${photo.id}`;
+      thumbnail.setAttribute('aria-label', `Go to photograph: ${photo.alt}`);
+      thumbnail.append(imageFor(photo, '(max-width: 640px) 42vw, 20vw', position === 0 && params.get('view') === 'index', true));
+      thumbnail.addEventListener('click', event => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        history.pushState(null, '', thumbnail.href);
+        showView();
+      });
+      index.append(thumbnail);
+      position++;
+    }
+    album.append(spread);
+  }
+  const next = series[(series.indexOf(selected) + 1) % series.length];
+  document.querySelector('#next-series').href = `?series=${encodeURIComponent(next.title)}`;
+  document.querySelector('#next-series').textContent = next.title;
+  galleryLink.href = `?series=${encodeURIComponent(selected.title)}`;
+  indexLink.href = `?series=${encodeURIComponent(selected.title)}&view=index`;
+  for (const link of [galleryLink, indexLink]) {
+    link.addEventListener('click', event => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      history.pushState(null, '', link.href);
+      showView();
+    });
+  }
+  showView();
+  window.addEventListener('popstate', showView);
+  initViewer();
+}
+
+function showView() {
+  const isIndex = new URLSearchParams(location.search).get('view') === 'index';
+  album.hidden = isIndex;
+  index.hidden = !isIndex;
+  galleryLink.setAttribute('aria-current', isIndex ? 'false' : 'page');
+  indexLink.setAttribute('aria-current', isIndex ? 'page' : 'false');
+  if (!isIndex && location.hash) {
+    const target = document.getElementById(location.hash.slice(1));
+    if (target) {
+      target.scrollIntoView({ block: 'start' });
+      target.focus({ preventScroll: true });
+    }
+  } else {
+    window.scrollTo({ top: 0 });
+  }
+}

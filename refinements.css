@@ -1,0 +1,118 @@
+/* Hallmark checked: polish; brand: original light Poppins portfolio; nav: original inline; footer: original studio close. */
+/* Critique: remove repeated labels and decorative numbering while retaining the owner's layout and interactive opening. */
+/* User-directed exceptions: original wordmark, black surface and navigation retain their established styling. */
+@import url('viewer.css?v=20261128-light');
+:root {
+  --studio-paper: #eceeed;
+  --studio-ink: #13181c;
+  --studio-muted: #686b6f;
+  --studio-rule: #c4c9c7;
+  --studio-about: #f0f0ef;
+  --studio-archive: #e7e8e8;
+  --studio-face: Poppins, Arial, sans-serif;
+}
+html, body { overflow-x: clip; }
+/* Restore the original light surfaces without changing page geometry. */
+body, .site-header, .selected-work, footer { background: var(--studio-paper); color: var(--studio-ink); }
+.site-header nav a:hover { border-color: currentColor; }
+.about { background: var(--studio-about); color: var(--studio-ink); }
+.archive { background: var(--studio-archive); color: var(--studio-ink); }
+.bio p, .archive-intro p, .section-label, .about .section-label, .archive .section-label,
+.work-card-meta > p, .medium, .footer-base { color: var(--studio-muted); }
+.bio p.bio-lead { color: var(--studio-ink); }
+.filter-bar, .project-list, details, .mentions, .footer-base, .project-footer,
+.project-header, .project-credits, .project-gallery-head { border-color: var(--studio-rule); }
+.work-card-image { background: transparent; }
+a:focus-visible, button:focus-visible, summary:focus-visible,
+:is(.site-header, .selected-work, .archive, .about) a:focus-visible,
+.archive summary:focus-visible { outline-color: var(--studio-ink); }
+summary:hover h3 { color: var(--studio-ink); }
+.project-page { background: var(--studio-paper); color: var(--studio-ink); }
+.project-image-button { background: transparent; }
+.project-image-button:focus-visible { outline-color: var(--studio-ink); }
+.project-kicker, .project-subtitle, .project-copy p, .project-section-label,
+.project-cover figcaption, .project-gallery figcaption, .project-note,
+.project-footer span, .project-gallery-head p { color: var(--studio-muted); }
+.project-copy p.lead, .project-credits dd { color: var(--studio-ink); }
+.project-page .project-small { color: var(--studio-muted) !important; }
+.project-back:hover, .project-footer a:hover, .project-inline-link:hover { color: var(--studio-ink); }
+.project-inline-link:hover { border-color: currentColor; }
+
+.ocean-intro .photography-entry { margin-left: 32px; }
+.ocean-enter { font-size: 14px; letter-spacing: 0; }
+.filter-bar { gap: 32px; }
+.projects-heading { margin: 0; font-weight: 400; font-size: 26px; line-height: 1.2; letter-spacing: -.025em; }
+.filter-bar button,
+.filter-bar button[aria-pressed="true"] {
+  min-height: 44px;
+  padding: 8px 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  color: var(--studio-muted);
+  font-size: 14px;
+  letter-spacing: 0;
+}
+.filter-bar button[aria-pressed="true"] {
+  color: var(--studio-ink);
+  text-decoration: underline;
+  text-underline-offset: 7px;
+}
+.filter-bar button:hover { color: var(--studio-ink); }
+.filter-bar #work-count { width: 1px; margin: -1px; font-size: 13px; }
+.work-card-meta > p { font-size: 14px; }
+.work-card-link:hover img, .work-card-link:focus-visible img { transform: none; }
+.work-card-link:hover h3 { text-decoration: underline; text-underline-offset: 6px; }
+.project-list summary { grid-template-columns: minmax(0, 1fr) 180px 25px; }
+.project-list .project-details { margin-left: 0; }
+.bio p:not(.bio-lead), .project-details { font-size: 16px; line-height: 1.7; }
+.bio-links, .contact-links, .archive-link, .mentions a { font-size: 14px; }
+.mentions .section-label, .section-label { letter-spacing: 0; font-size: 14px; }
+.project-kicker { text-transform: none; letter-spacing: 0; font-size: 14px; }
+.project-copy .project-credits { font-size: 14px; }
+.project-gallery-head p { font-size: 14px; letter-spacing: 0; }
+.project-page .image-viewer { width: 100%; }
+@media (max-width: 40rem) {
+  .ocean-intro { max-width: 70% !important; }
+  .ocean-enter { font-size: 13px; }
+  .filter-bar { gap: 16px 24px; }
+  .project-list summary { grid-template-columns: minmax(0, 1fr) 24px; }
+  .project-list .medium { grid-column: 1; grid-row: 2; font-size: 13px; }
+  .project-list .plus { grid-column: 2; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .work-card img { transition: none; }
+}
+
+/* Keep the previously linked experiment page in the original visual system. */
+.page-intro { padding: 48px 6%; }
+.page-intro h1 { font-size: clamp(32px, 5vw, 64px); font-weight: 400; letter-spacing: -.04em; }
+.experiment-stage { position: relative; min-height: 600px; height: 75svh; }
+.experiment-stage iframe { width: 100%; height: 100%; border: 0; }
+.experiment-copy, .page-end { padding: 48px 6%; font-size: 16px; }
+.experiment-copy h2 { font-size: 32px; }
+.experiment-copy p { max-width: 60ch; color: var(--studio-muted); }
+.page-end { display: flex; gap: 32px; flex-wrap: wrap; }
+.simple-footer { display: flex; justify-content: space-between; gap: 24px; padding: 32px 6%; }
+
+.project-credits dt { font-size: 14px; text-transform: none; letter-spacing: 0; color: var(--studio-muted); }
+.project-credits dd { font-size: 16px; }
+.project-zoom-label { font-size: 13px; text-transform: none; letter-spacing: 0; }
+.project-cover figcaption, .project-gallery figcaption, .project-note { font-size: 14px; }
+.project-copy p { font-size: 16px; line-height: 1.7; }
+
+/* The opening keeps one authored composition and exposes no scene controls. */
+@media (max-width: 40rem) {
+  .ocean-hero {
+    height: calc(100svh - 95px);
+    min-height: 480px;
+    max-height: none;
+    aspect-ratio: auto;
+  }
+  .ocean-identity { top: 20px; }
+  .ocean-identity h1 { font-size: 24px; }
+  .ocean-intro { bottom: 16px; }
+  .ocean-intro .photography-entry { display: inline-flex; margin-left: 20px; }
+  .ocean-enter { min-height: 40px; font-size: 12px; padding-block: 8px; }
+}
