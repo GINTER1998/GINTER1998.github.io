@@ -13,7 +13,7 @@ const indexLink = document.querySelector('#index-link');
 
 function imageFor(photo, sizes, priority = false, thumbnail = false) {
   const image = document.createElement('img');
-  const variants = photoAssets[photo.id] || [];
+  const variants = photo.variants || photoAssets[photo.id] || [];
   image.src = thumbnail && variants.length ? variants[0].src : photo.src;
   if (variants.length) {
     image.srcset = [...variants.map(asset => `${asset.src} ${asset.width}w`), `${photo.src} ${photo.width}w`].join(', ');
@@ -36,6 +36,27 @@ for (const [position, collection] of series.entries()) {
   const heading = document.createElement('h2');
   heading.textContent = collection.title;
   link.append(imageFor(photo, '(max-width: 640px) 88vw, 43vw', !selected && position === 0), heading);
+  covers.append(link);
+}
+
+const interactiveSeries = [
+  { title: 'Architecture', slug: 'architecture', cover: 'concrete-walls', height: 1125, alt: 'Weathered concrete walls and angled supports beneath an overcast sky.' },
+];
+for (const collection of interactiveSeries) {
+  const base = `assets/${collection.slug}/${collection.cover}`;
+  const link = document.createElement('a');
+  const title = document.createElement('h2');
+  link.href = `${collection.slug}.html`;
+  link.className = 'series-cover';
+  title.textContent = collection.title;
+  const photo = {
+    src: `${base}-2000.webp`,
+    width: 2000,
+    height: collection.height,
+    alt: collection.alt,
+    variants: [480, 960].map(width => ({ src: `${base}-${width}.webp`, width })),
+  };
+  link.append(imageFor(photo, '(max-width: 640px) 88vw, 43vw'), title);
   covers.append(link);
 }
 
