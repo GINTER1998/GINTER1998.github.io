@@ -1,0 +1,77 @@
+/* Hallmark v2.0.0 | Architecture | existing GINTER STUDIO identity | editorial | interactive concrete blocks over a dark ground | original photography. */
+/* Critique: the cast blocks provide the interaction and lead into the geometries in the photographs. */
+:root {
+  --architecture-ground: #000;
+  --architecture-scrim: #000e;
+  --architecture-clear: #0000;
+  --architecture-gutter: max(6%, calc((100% - 1240px) / 2));
+}
+
+.architecture-page main { max-width: none; }
+.architecture-surface {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  height: max(480px, calc(100svh - 68px));
+  background: var(--architecture-ground);
+}
+.architecture-surface canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.architecture-surface canvas { opacity: 0; touch-action: pan-y pinch-zoom; }
+.architecture-surface.is-live canvas { opacity: 1; }
+.architecture-title {
+  position: absolute;
+  inset: auto 0 0;
+  padding: clamp(56px, 17vh, 140px) var(--architecture-gutter) clamp(24px, 5vh, 60px);
+  background: linear-gradient(180deg, var(--architecture-clear), var(--architecture-scrim));
+  pointer-events: none;
+}
+.architecture-title h1 { font-size: clamp(48px, 8.4vw, 116px); line-height: .99; letter-spacing: -.065em; }
+.architecture-title a {
+  display: inline-flex;
+  align-items: center;
+  margin-block-start: 12px;
+  min-height: 44px;
+  font-size: 14px;
+  pointer-events: auto;
+  text-decoration: underline;
+  text-underline-offset: 7px;
+}
+.architecture-album {
+  width: min(88%, 1240px);
+  margin-inline: auto;
+  padding-block-start: clamp(40px, 8vw, 112px);
+}
+.architecture-album .spread { margin-bottom: clamp(64px, 11vw, 160px); }
+.architecture-album .spread.mixed { grid-template-columns: minmax(0, 8fr) minmax(0, 3fr); }
+.architecture-credit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px 20px;
+  color: var(--photo-muted);
+  font-size: 14px;
+  margin: 0 0 56px;
+}
+.architecture-credit p { margin: 0; }
+.architecture-credit summary {
+  width: fit-content;
+  list-style: none;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: .22em;
+}
+.architecture-credit summary::-webkit-details-marker { display: none; }
+.architecture-credit details p { max-width: 50ch; margin-top: 8px; }
+.architecture-reader-only { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+
+@media (max-width: 40rem) {
+  .architecture-surface { height: max(420px, calc(100svh - 112px)); }
+  .architecture-title { padding-bottom: 24px; }
+  .architecture-title h1 { font-size: clamp(42px, 12vw, 62px); }
+  .architecture-album .spread.pair figure + figure { margin-top: 40px; }
+}
