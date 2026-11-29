@@ -27,8 +27,8 @@
 <div id="sand-ready">SHAPING THE DUNES</div>
 <script>
 (()=>{'use strict';
-// Every stroke changes a world-space sand height field. The same field is used
-// for ray intersection, surface displacement, shadows and lighting.
+// Strokes change a world-space relief field used for the surface lighting.
+// Trace the dune itself so small grooves cannot make grazing rays jump.
 const canvas=document.getElementById('sand-canvas'),fallbackCanvas=document.getElementById('sand-fallback');
 const viewButton=document.getElementById('sand-view'),windButton=document.getElementById('sand-wind'),touchButton=document.getElementById('sand-touch'),notice=document.getElementById('sand-notice'),instruction=document.getElementById('sand-instruction'),cursor=document.getElementById('rake-cursor');
 // Floating-point relief avoids the 8-bit stair steps of the first study.
@@ -36,7 +36,10 @@ const SIZE=matchMedia('(pointer:coarse)').matches?2048:3072,MIN_X=-36,MIN_Z=-48,
 const heights=new Float32Array(SIZE*SIZE);
 const rakeWidth=4;
 let gl=null,program=null,texture=null,uniforms={},postProgram=null,postUniforms={},sceneTexture=null,sceneFBO=null,isFallback=false,textureDirty=true,frame=0,strokes=0,marks=0,wind=false,touchRaking=false,overhead=false,viewMix=0,parentVisible=true,visible=true,lastTime=0,lastWind=0,lastDraw=0,raf=0,previousHit=null,latestPointer=null,mouseInside=false,strokeActive=false,noticeTimer=0,needsFallbackDraw=true,contextLost=false,windTimer=0;
-const pointerQueue=[];let rakeAngle=null,previousTines=null,dirtyRect=null,grainAmount=.034;
+const pointerQueue=[];
+let rakeSection=null,rakeIdleTimer=0,dirtyRect=null,grainAmount=.034;
+const tineSpacing=rakeWidth/7;
+const rakeHalfWidth=tineSpacing*3.62;
 let sceneValid=false;
 const grainControl=document.getElementById('film-grain');
 const coarse=matchMedia('(pointer:coarse)').matches,reduced=matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -106,7 +109,7 @@ function castRay(px,py){
  if(isFallback){return{x:MIN_X+px/innerWidth*SPAN,z:MIN_Z+py/innerHeight*SPAN}}
  const nx=(px/innerWidth*2-1)*camera.aspect*camera.tan,ny=(1-py/innerHeight*2)*camera.tan;
  const rd=normalized(camera.forward.map((v,i)=>v+camera.right[i]*nx+camera.up[i]*ny)),ro=camera.position;
- let t=.2,previous=.2;for(let n=0;n<190&&t<240;n++){let x=ro[0]+rd[0]*t,y=ro[1]+rd[1]*t,z=ro[2]+rd[2]*t,d=y-heightAt(x,z);if(d<0){let lo=previous,hi=t;for(let k=0;k<9;k++){let m=(lo+hi)*.5;if(ro[1]+rd[1]*m>heightAt(ro[0]+rd[0]*m,ro[2]+rd[2]*m))lo=m;else hi=m}t=(lo+hi)*.5;x=ro[0]+rd[0]*t;z=ro[2]+rd[2]*t;return x>MIN_X+1&&x<MIN_X+SPAN-1&&z>MIN_Z+1&&z<MIN_Z+SPAN-1?{x,z}:null}previous=t;t+=clamp(d*.50,.23,2.8)}return null;
+ let t=.2,previous=.2;for(let n=0;n<190&&t<240;n++){let x=ro[0]+rd[0]*t,y=ro[1]+rd[1]*t,z=ro[2]+rd[2]*t,d=y-baseHeight(x,z);if(d<0){let lo=previous,hi=t;for(let k=0;k<9;k++){let m=(lo+hi)*.5;if(ro[1]+rd[1]*m>baseHeight(ro[0]+rd[0]*m,ro[2]+rd[2]*m))lo=m;else hi=m}t=(lo+hi)*.5;x=ro[0]+rd[0]*t;z=ro[2]+rd[2]*t;return x>MIN_X+1&&x<MIN_X+SPAN-1&&z>MIN_Z+1&&z<MIN_Z+SPAN-1?{x,z}:null}previous=t;t+=clamp(d*.50,.23,2.8)}return null;
 }
 function updateStats(){canvas.dataset.strokes=String(strokes);canvas.dataset.marks=String(marks);canvas.dataset.view=overhead?'overhead':'dunes';canvas.dataset.wind=wind?'on':'off';canvas.dataset.rakeWidth=String(rakeWidth);canvas.dataset.heightResolution=String(SIZE);canvas.dataset.heightPrecision='float32';canvas.dataset.grain=String(grainAmount);canvas.dataset.duneCount='5';canvas.dataset.rearSlopeLimit=String(rearDune.limit)}
 function say(message){notice.textContent=message;notice.classList.add('visible');clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>notice.classList.remove('visible'),2600)}
@@ -120,14 +123,22 @@ function dirty(x0,y0,x1,y1){
 // A sub-texel lookup removes exponentials from the per-pixel drawing loop.
 const rakeSamples=4096,rakeTable=new Float32Array((rakeSamples+1)*2);
 for(let i=0;i<=rakeSamples;i++){
- const q=i/rakeSamples*3.62,d=Math.abs(q-Math.min(3,Math.round(q))),f=clamp((q-3.38)/.24,0,1);
+ const q=i/rakeSamples*3.62,d=Math.abs(q-Math.min(3,Math.round(q)));
  rakeTable[i*2]=-.038*Math.exp(-Math.pow(d/.235,2))+.010*Math.exp(-Math.pow((d-.39)/.16,2));
- rakeTable[i*2+1]=1-f*f*(3-2*f);
+ // Let crossed grooves fade together across the outer tooth.
+ rakeTable[i*2+1]=1-slopeRamp(2.48,3.62,q);
 }
-function sweepRake(from,to,spacing){
- const half=spacing*3.62,ppm=(SIZE-1)/SPAN;
- function edge(tines,side){const c=tines[3],dx=(tines[6].x-tines[0].x)/(6*spacing),dz=(tines[6].z-tines[0].z)/(6*spacing);return{x:c.x+dx*half*side,z:c.z+dz*half*side,q:half*side}}
- const a=edge(from,-1),b=edge(from,1),c=edge(to,1),d=edge(to,-1),corners=[a,b,c,d].map(p=>({x:(p.x-MIN_X)*ppm,z:(p.z-MIN_Z)*ppm,q:p.q/spacing}));
+function sweepRake(from,to){
+ const ppm=(SIZE-1)/SPAN;
+ function edge(section,side){
+  return {
+   x:(section.x-MIN_X-Math.sin(section.angle)*rakeHalfWidth*side)*ppm,
+   z:(section.z-MIN_Z+Math.cos(section.angle)*rakeHalfWidth*side)*ppm,
+   q:3.62*side,
+   pressure:section.pressure
+  };
+ }
+ const corners=[edge(from,-1),edge(from,1),edge(to,1),edge(to,-1)];
  // Shared cross-sections make adjacent strips continuous even through turns.
  // Clip to each swept strip: round end-caps would repeatedly refill the
  // freshly cut grooves immediately behind the moving rake.
@@ -139,6 +150,8 @@ function sweepRake(from,to,spacing){
   const [p,q,r]=ids.map(i=>corners[i]),ux=q.x-p.x,uz=q.z-p.z,vx=r.x-p.x,vz=r.z-p.z,den=ux*vz-uz*vx;
   if(Math.abs(den)<1e-8)continue;
   const dx=((q.q-p.q)*vz-(r.q-p.q)*uz)/den,dz=(ux*(r.q-p.q)-vx*(q.q-p.q))/den;
+  const pressureX=((q.pressure-p.pressure)*vz-(r.pressure-p.pressure)*uz)/den;
+  const pressureZ=(ux*(r.pressure-p.pressure)-vx*(q.pressure-p.pressure))/den;
   const [lo,mid,hi]=[p,q,r].sort((a,b)=>a.z-b.z),longStep=(hi.x-lo.x)/(hi.z-lo.z),lookupScale=rakeSamples/3.62,table=rakeTable;
   const upperStep=mid.z>lo.z?(mid.x-lo.x)/(mid.z-lo.z):0,lowerStep=hi.z>mid.z?(hi.x-mid.x)/(hi.z-mid.z):0;
   const first=Math.max(y0,Math.ceil(Math.min(p.z,q.z,r.z)-1e-6)),last=Math.min(y1,Math.floor(Math.max(p.z,q.z,r.z)+1e-6));
@@ -148,47 +161,92 @@ function sweepRake(from,to,spacing){
    const left=Math.min(longX,shortX),right=Math.max(longX,shortX);
    const start=Math.max(x0,Math.ceil(left-1e-6)),end=Math.min(x1,Math.floor(right+1e-6));
    let offset=p.q+dx*(start-p.x)+dz*(j-p.z),idx=j*SIZE+start;
-   for(let i=start;i<=end;i++,idx++,offset+=dx){
+   let pressure=p.pressure+pressureX*(start-p.x)+pressureZ*(j-p.z);
+   for(let i=start;i<=end;i++,idx++,offset+=dx,pressure+=pressureX){
     let s=(offset<0?-offset:offset)*lookupScale;if(s>rakeSamples)s=rakeSamples;
     const k=s<rakeSamples?s|0:rakeSamples-1,f=s-k,n=k*2;
     const target=table[n]+(table[n+2]-table[n])*f,coverage=table[n+1]+(table[n+3]-table[n+1])*f,old=heights[idx];
-    heights[idx]=old+(target-old)*coverage;
+    heights[idx]=old+(target-old)*coverage*clamp(pressure,0,1);
    }
   }
  }
  dirty(x0,y0,x1,y1);
 }
-function rakeStamp(x,z,angle){
- const nx=-Math.sin(angle),nz=Math.cos(angle),spacing=rakeWidth/7;
- const tines=Array.from({length:7},(_,i)=>({x:x+nx*(i-3)*spacing,z:z+nz*(i-3)*spacing}));
- if(previousTines)sweepRake(previousTines,tines,spacing);
- previousTines=tines;marks++;
+function advanceRake(x,z,step){
+ // Filter by distance along the input path, independent of frame rate.
+ const follow=1-Math.exp(-step/.58);
+ const nextX=mix(rakeSection.x,x,follow),nextZ=mix(rakeSection.z,z,follow);
+ const dx=nextX-rakeSection.x,dz=nextZ-rakeSection.z,travel=Math.hypot(dx,dz);
+ if(travel<.0001)return;
+ const angleError=Math.atan2(dz,dx)-rakeSection.angle;
+ // The rake is symmetric, so a reversal does not need a half-turn.
+ const turnError=Math.atan2(Math.sin(2*angleError),Math.cos(2*angleError))*.5;
+ const forwardTravel=travel*Math.abs(Math.cos(turnError));
+ // Keep the inside edge advancing instead of folding over the last strip.
+ const turnLimit=.82*forwardTravel/rakeHalfWidth;
+ const turn=clamp(turnError*(1-Math.exp(-travel/.70)),-turnLimit,turnLimit);
+ const distance=rakeSection.distance+travel;
+ const liftDistance=rakeSection.liftDistance;
+ const pressure=slopeRamp(0,.55,distance-liftDistance)*slopeRamp(.12,.60,Math.abs(Math.cos(turnError-turn)));
+ const next={x:nextX,z:nextZ,angle:rakeSection.angle+turn,distance,liftDistance,pressure};
+ sweepRake(rakeSection,next);
+ rakeSection=next;
+ marks++;
+}
+function finishRake(){
+ if(!rakeSection?.pressure||!previousHit)return;
+ // Lay down the last fraction of the curved path with the rake lifting
+ // out of the sand. The cap fits within the distance left by the filter.
+ const from=rakeSection;
+ const dx=previousHit.x-from.x,dz=previousHit.z-from.z;
+ const remaining=Math.hypot(dx,dz);
+ if(remaining<.025)return;
+ const distance=Math.min(.60,remaining);
+ const steps=Math.ceil(distance/.035);
+ let last=from;
+ for(let i=1;i<=steps;i++){
+  const t=i/steps,advance=distance*t;
+  const end={
+   ...from,
+   x:from.x+dx/remaining*advance,
+   z:from.z+dz/remaining*advance,
+   distance:from.distance+advance,
+   pressure:from.pressure*(1-slopeRamp(0,1,t))
+  };
+  sweepRake(last,end);
+  last=end;
+ }
+ rakeSection={...last,liftDistance:last.distance};
 }
 function processPointer(){
  if(!pointerQueue.length)return;
  const points=pointerQueue.splice(0);latestPointer=null;
  for(const p of points){
   const hit=castRay(p.x,p.y);document.body.classList.toggle('rake-over',!!hit);
-  if(!hit){previousHit=null;previousTines=null;rakeAngle=null;strokeActive=false;continue}
+  if(!hit){finishRake();previousHit=null;rakeSection=null;strokeActive=false;continue}
   if(!previousHit){previousHit=hit;continue}
   const dx=hit.x-previousHit.x,dz=hit.z-previousHit.z,distance=Math.hypot(dx,dz);
   if(distance<.002)continue;
-  if(distance>18){previousHit=hit;previousTines=null;rakeAngle=null;strokeActive=false;continue}
+  if(distance>18){finishRake();previousHit=hit;rakeSection=null;strokeActive=false;continue}
   if(!strokeActive){strokes++;strokeActive=true}
-  const direction=Math.atan2(dz,dx);if(rakeAngle===null)rakeAngle=direction;
-  if(!previousTines)rakeStamp(previousHit.x,previousHit.z,rakeAngle);
+  if(!rakeSection)rakeSection={...previousHit,angle:Math.atan2(dz,dx),distance:0,liftDistance:0,pressure:0};
   const steps=Math.max(1,Math.ceil(distance/.035)),step=distance/steps;
   for(let i=1;i<=steps;i++){
-   const delta=((direction-rakeAngle+Math.PI*1.5)%Math.PI+Math.PI)%Math.PI-Math.PI*.5;
-   const turn=delta*(1-Math.exp(-step/(rakeWidth*.32)));
-   rakeAngle+=clamp(turn,-step*1.6/rakeWidth,step*1.6/rakeWidth);
-   const t=i/steps;rakeStamp(mix(previousHit.x,hit.x,t),mix(previousHit.z,hit.z,t),rakeAngle);
+   const t=i/steps;
+   advanceRake(mix(previousHit.x,hit.x,t),mix(previousHit.z,hit.z,t),step);
   }
   previousHit=hit;
  }
  updateStats();
+ clearTimeout(rakeIdleTimer);
+ if(rakeSection?.pressure)rakeIdleTimer=setTimeout(()=>{
+  rakeIdleTimer=0;
+  if(pointerQueue.length||!visible||contextLost)return;
+  finishRake();
+  if(textureDirty)start();
+ },110);
 }
-function releasePointer(){previousHit=null;previousTines=null;rakeAngle=null;pointerQueue.length=0;latestPointer=null;strokeActive=false;mouseInside=false;document.body.classList.remove('rake-over')}
+function releasePointer(){clearTimeout(rakeIdleTimer);rakeIdleTimer=0;previousHit=null;rakeSection=null;pointerQueue.length=0;latestPointer=null;strokeActive=false;mouseInside=false;document.body.classList.remove('rake-over')}
 
 function pointerMove(event){
  if(!visible||contextLost)return;if(event.pointerType==='touch'&&!touchRaking)return;
@@ -201,7 +259,11 @@ function pointerMove(event){
  latestPointer=pointerQueue[pointerQueue.length-1];if(!raf)start();
 }
 
-function bindPointer(surface){surface.addEventListener('pointermove',pointerMove);surface.addEventListener('pointerdown',event=>{if(event.pointerType==='touch'&&!touchRaking)return;if(event.pointerType==='touch'){event.preventDefault();surface.setPointerCapture(event.pointerId)}releasePointer();pointerMove(event)});surface.addEventListener('pointerup',event=>{if(event.pointerType==='touch'){processPointer();releasePointer();start()}});surface.addEventListener('pointercancel',releasePointer);surface.addEventListener('pointerleave',releasePointer)}
+function finishPointer(){
+ if(visible&&!contextLost){processPointer();finishRake();if(textureDirty)start()}
+ releasePointer();
+}
+function bindPointer(surface){surface.addEventListener('pointermove',pointerMove);surface.addEventListener('pointerdown',event=>{if(event.pointerType==='touch'&&!touchRaking)return;if(event.pointerType==='touch'){event.preventDefault();surface.setPointerCapture(event.pointerId)}finishPointer();pointerMove(event)});surface.addEventListener('pointerup',event=>{if(event.pointerType==='touch')finishPointer()});surface.addEventListener('pointercancel',releasePointer);surface.addEventListener('pointerleave',finishPointer)}
 bindPointer(canvas);bindPointer(fallbackCanvas);document.querySelector('.sand-tools').addEventListener('pointerenter',releasePointer);window.addEventListener('blur',releasePointer);
 let keyboardPointer=null;function keyboardRake(event){if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Escape'].includes(event.key))return;event.preventDefault();if(event.key==='Escape'){keyboardPointer=null;releasePointer();return}if(!keyboardPointer)keyboardPointer={x:innerWidth*.5,y:innerHeight*.73};const step=event.shiftKey?34:16;if(event.key==='ArrowLeft')keyboardPointer.x-=step;if(event.key==='ArrowRight')keyboardPointer.x+=step;if(event.key==='ArrowUp')keyboardPointer.y-=step;if(event.key==='ArrowDown')keyboardPointer.y+=step;keyboardPointer.x=clamp(keyboardPointer.x,24,innerWidth-24);keyboardPointer.y=clamp(keyboardPointer.y,innerHeight*.47,innerHeight-24);pointerMove({pointerType:'mouse',clientX:keyboardPointer.x,clientY:keyboardPointer.y})}for(const surface of [canvas,fallbackCanvas]){surface.addEventListener('keydown',keyboardRake);surface.addEventListener('blur',()=>{keyboardPointer=null;releasePointer()})}
 viewButton.addEventListener('click',()=>{overhead=!overhead;viewButton.textContent=overhead?'DUNES ↙':'OVERHEAD ↗';viewButton.setAttribute('aria-label',overhead?'Switch to dunes view':'Switch to overhead view');viewButton.setAttribute('aria-pressed',String(overhead));releasePointer();updateStats();start()});
@@ -253,19 +315,24 @@ float mark(vec2 p){
  return mix(mix(texelFetch(uMarks,a,0).r,texelFetch(uMarks,ivec2(b.x,a.y),0).r,f.x),mix(texelFetch(uMarks,ivec2(a.x,b.y),0).r,texelFetch(uMarks,b,0).r,f.x),f.y);
 }
 
-float terrain(vec2 p){return base(p)+mark(p);}
 float ripples(vec2 p){float windWarp=p.x*55.+p.y*11.3+.8*sin(p.y*.44)+1.2*sin(p.x*.11+p.y*.15);return sin(windWarp)*.00009+sin(windWarp*1.96+.9)*.00002;}
-float surface(vec2 p){return base(p)+mark(p)*.68+ripples(p);}
+float surface(vec2 p){return base(p)+ripples(p);}
 vec3 sky(vec3 ray){float horizon=exp(-max(ray.y,0.)*3.8);vec3 col=mix(vec3(.009,.019,.029),vec3(.040,.068,.084),horizon);float haze=exp(-abs(ray.x+.28)*1.6)*horizon;return col+vec3(.006,.010,.011)*haze;}
 float shadow(vec3 p){float result=1.,t=.16;for(int i=0;i<20;i++){vec3 q=p+LIGHT*t;float delta=q.y-base(q.xz);result=min(result,10.*delta/t);t+=.20+t*.18;}return clamp(result,.0,1.);}
 void main(){
  vec2 uv=(gl_FragCoord.xy/uResolution)*2.-1.;vec3 rd=normalize(uForward+uRight*uv.x*uAspect*uTan+uUp*uv.y*uTan),ro=uCamera;
  float t=.15,last=.15;bool hit=false;
- for(int i=0;i<230;i++){if(t>230.)break;vec3 q=ro+rd*t;if(q.y>48.&&rd.y>=0.)break;float d=q.y-terrain(q.xz);if(d<0.){hit=true;break;}last=t;t+=clamp(d*.50,.23,2.8);}
- if(!hit&&rd.y<-.005){float farT=(-1.1-ro.y)/rd.y;vec3 farP=ro+rd*farT;if(farT>t&&farT<650.&&farP.y<terrain(farP.xz)){last=t;t=farT;hit=true;}}
+ for(int i=0;i<230;i++){if(t>230.)break;vec3 q=ro+rd*t;if(q.y>48.&&rd.y>=0.)break;float d=q.y-base(q.xz);if(d<0.){hit=true;break;}last=t;t+=clamp(d*.50,.23,2.8);}
+ if(!hit&&rd.y<-.005){float farT=(-1.1-ro.y)/rd.y;vec3 farP=ro+rd*farT;if(farT>t&&farT<650.&&farP.y<base(farP.xz)){last=t;t=farT;hit=true;}}
  vec3 color=sky(rd);
- if(hit){float lo=last,hi=t;for(int i=0;i<14;i++){float m=(lo+hi)*.5;vec3 q=ro+rd*m;if(q.y>terrain(q.xz))lo=m;else hi=m;}t=(lo+hi)*.5;vec3 p=ro+rd*t;float ep=.030;
-  vec3 n=normalize(vec3(surface(p.xz-vec2(ep,0.))-surface(p.xz+vec2(ep,0.)),2.*ep,surface(p.xz-vec2(0.,ep))-surface(p.xz+vec2(0.,ep))));
+ if(hit){float lo=last,hi=t;for(int i=0;i<14;i++){float m=(lo+hi)*.5;vec3 q=ro+rd*m;if(q.y>base(q.xz))lo=m;else hi=m;}t=(lo+hi)*.5;vec3 p=ro+rd*t;float ep=.030;
+  vec2 slope=vec2(surface(p.xz-vec2(ep,0.))-surface(p.xz+vec2(ep,0.)),surface(p.xz-vec2(0.,ep))-surface(p.xz+vec2(0.,ep)))/(2.*ep);
+  // Average just the rake relief over several texels, leaving the dune
+  // crest and its fine surface texture at the original sharpness.
+  float reliefRadius=.069;
+  vec2 rx=vec2(reliefRadius,0.),rz=rx.yx;
+  slope+=.68*vec2(mark(p.xz-rx)-mark(p.xz+rx),mark(p.xz-rz)-mark(p.xz+rz))/(2.*reliefRadius);
+  vec3 n=normalize(vec3(slope.x,1.,slope.y));
   vec3 bn=normalize(vec3(base(p.xz-vec2(.09,0.))-base(p.xz+vec2(.09,0.)),.18,base(p.xz-vec2(0.,.09))-base(p.xz+vec2(0.,.09))));
   float sun=max(dot(n,LIGHT),0.);float sh=shadow(p+bn*.045);float ambient=.04+.025*max(n.y,0.);float broad=max(dot(bn,LIGHT),0.);
   float grain=noise(p.xz*270.);float material=.96+.08*(grain-.5)+.023*(noise(p.xz*1.8)-.5);
@@ -357,7 +424,8 @@ function uploadRelief(){
 function erode(){for(let n=0;n<heights.length;n++)heights[n]*=.96;dirtyRect=null;textureDirty=true;needsFallbackDraw=true}
 
 function reliefScreenRect(rect){
- const x0=MIN_X+rect[0]/(SIZE-1)*SPAN,x1=MIN_X+rect[2]/(SIZE-1)*SPAN,z0=MIN_Z+rect[1]/(SIZE-1)*SPAN,z1=MIN_Z+rect[3]/(SIZE-1)*SPAN;
+ const sampleMargin=.069+SPAN/(SIZE-1);
+ const x0=MIN_X+rect[0]/(SIZE-1)*SPAN-sampleMargin,x1=MIN_X+rect[2]/(SIZE-1)*SPAN+sampleMargin,z0=MIN_Z+rect[1]/(SIZE-1)*SPAN-sampleMargin,z1=MIN_Z+rect[3]/(SIZE-1)*SPAN+sampleMargin;
  let low=Infinity,high=-Infinity;
  for(let j=0;j<=4;j++)for(let i=0;i<=4;i++){const h=baseHeight(mix(x0,x1,i/4),mix(z0,z1,j/4));low=Math.min(low,h);high=Math.max(high,h)}
  // Conservative bounds include unsampled terrain slopes and all rake relief.
@@ -375,7 +443,7 @@ function render(now){
  raf=0;if(!visible||contextLost)return;
  const dt=Math.min((now-lastTime)/1000,.05)||.016;lastTime=now;
  const target=overhead?1:0,cameraMoving=viewMix!==target;
- if(Math.abs(viewMix-target)>.0002){viewMix=reduced?target:mix(viewMix,target,1-Math.exp(-dt*4.6));previousHit=null;previousTines=null;rakeAngle=null;pointerQueue.length=0}else viewMix=target;
+ if(Math.abs(viewMix-target)>.0002){viewMix=reduced?target:mix(viewMix,target,1-Math.exp(-dt*4.6));previousHit=null;rakeSection=null;strokeActive=false;pointerQueue.length=0}else viewMix=target;
  updateCamera();const inputStart=performance.now();processPointer();canvas.dataset.inputMs=(performance.now()-inputStart).toFixed(2);
  if(wind&&marks&&now-lastWind>550){erode();lastWind=now}
  if(isFallback){if(needsFallbackDraw&&now-lastDraw>80){drawFallback();lastDraw=now}}
