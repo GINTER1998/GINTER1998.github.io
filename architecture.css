@@ -75,3 +75,5 @@
   .architecture-title h1 { font-size: clamp(42px, 12vw, 62px); }
   .architecture-album .spread.pair figure + figure { margin-top: 40px; }
 }
+
+.architecture-album > .photo-masonry { margin-block-end: clamp(32px, 6vw, 76px); }
