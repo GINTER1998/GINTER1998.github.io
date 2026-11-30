@@ -1,0 +1,16 @@
+.photo-masonry {
+  --photo-columns: 2;
+  display: grid;
+  grid-template-columns: repeat(var(--photo-columns), minmax(0, 1fr));
+  align-items: start;
+  gap: 3mm;
+}
+.photo-masonry > figure { min-width: 0; margin: 0; scroll-margin-top: 32px; }
+.photo-masonry img { display: block; width: 100%; height: auto; border-radius: 0; }
+.photo-masonry.is-masonry { display: block; position: relative; }
+.photo-masonry.is-masonry > figure {
+  position: absolute;
+  width: var(--photo-width);
+  inset-inline-start: var(--photo-x);
+  inset-block-start: var(--photo-y);
+}

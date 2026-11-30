@@ -1,0 +1,53 @@
+html.has-site-scroll { scrollbar-width: none; scrollbar-gutter: auto; }
+html.has-site-scroll::-webkit-scrollbar { display: none; }
+
+.site-scroll {
+  position: fixed;
+  z-index: 12;
+  inset: 50% clamp(5px, 1vw, 18px) auto auto;
+  translate: 0 -50%;
+  color: #fff;
+  mix-blend-mode: difference;
+}
+.site-scroll[hidden], .site-scroll-cue[hidden], body.viewer-open > .site-scroll { display: none; }
+.site-scroll-track {
+  position: relative;
+  width: 24px;
+  height: clamp(100px, 18svh, 178px);
+  cursor: ns-resize;
+  touch-action: none;
+  user-select: none;
+}
+.site-scroll-track::before, .site-scroll-thumb {
+  position: absolute;
+  inset-inline-start: 50%;
+  translate: -50% 0;
+  border-radius: 2px;
+  background: currentColor;
+  pointer-events: none;
+}
+.site-scroll-track::before {
+  content: '';
+  inset-block: 0;
+  width: 2px;
+  opacity: .28;
+}
+.site-scroll-thumb {
+  inset-block-start: var(--scroll-position);
+  width: 4px;
+  height: var(--scroll-thumb);
+}
+.site-scroll-cue {
+  position: absolute;
+  inset: calc(100% + 8px) 0 auto auto;
+  padding: 9px 0 9px 8px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-family: inherit;
+  font-size: 10px;
+  line-height: 1.15;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.site-scroll :is(button, [role="scrollbar"]):focus-visible { outline: 1px solid currentColor; outline-offset: 3px; }

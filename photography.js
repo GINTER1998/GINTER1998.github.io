@@ -40,6 +40,7 @@ for (const [position, collection] of series.entries()) {
 }
 
 const interactiveSeries = [
+  { title: 'Underwater', slug: 'underwater', cover: 'u156', height: 1333, alt: 'Two divers are silhouetted at the illuminated entrance to a cavern.' },
   { title: 'Architecture', slug: 'architecture', cover: 'concrete-walls', height: 1125, alt: 'Weathered concrete walls and angled supports beneath an overcast sky.' },
 ];
 for (const collection of interactiveSeries) {
