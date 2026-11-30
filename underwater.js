@@ -67,7 +67,7 @@ function startOcean() {
   ocean.title = 'Ocean scene';
   ocean.tabIndex = -1;
   ocean.setAttribute('aria-hidden', 'true');
-  ocean.src = `underwater-ocean.html?embed=1&presentation=dive&dive=${startsAtNight ? 'night' : 'day'}&v=dive-refraction`;
+  ocean.src = `ocean.html?embed=1&presentation=dive&dive=${startsAtNight ? 'night' : 'day'}&v=dive-refraction`;
   liveLayer.append(ocean);
 }
 

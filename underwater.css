@@ -9,7 +9,6 @@
   --dive-stage-height: calc(100svh - var(--dive-nav));
   --dive-gutter: max(6%, calc((100% - 1240px) / 2));
 }
-.dive-page { --photo-paper: #000; --photo-nav-paper: #000; }
 .dive-page main { max-width: none; }
 .dive-page .dive-header {
   position: sticky;
@@ -99,9 +98,6 @@
 .dive-choices [aria-pressed="true"] .dive-icon-moon { display: none; }
 .dive-cover :is(a, button):focus-visible { outline-color: currentColor; }
 .underwater-album {
-  width: min(88%, 1240px);
-  margin-inline: auto;
-  padding-inline: 0;
   padding-block-start: clamp(18px, 3.5vh, 34px);
 }
 #photographs, #night-photos { scroll-margin-top: var(--dive-nav); }
@@ -134,5 +130,3 @@
   .dive-ready .dive-stage { position: relative; top: 0; }
   .dusk-live.is-ready { transition: none; }
 }
-
-.photo-open { display: block; cursor: zoom-in; }

@@ -37,6 +37,7 @@ SOFTWARE.
 .ocean-toolbar button{white-space:nowrap}
 @media(max-width:700px){.ocean-toolbar button{font-size:9px}}
 .ocean-toolbar button{background:#0c19269c}.ocean-toolbar button:hover{background:#34404fc9}.ocean-toolbar button[aria-pressed=true]{background:#283a4ad9}
+.dive-presentation #hud,.dive-presentation #loading,.dive-presentation .ocean-brand,.dive-presentation .ocean-toolbar,.dive-presentation #panel,.dive-presentation #touch-pad,.dive-presentation #err{display:none!important}
 </style></head>
 <body data-state="loading">
 <canvas id="c" tabindex="0" aria-label="Interactive ocean. Drag the mouse to look around. W A S D move; E and Q change eye height. Press H for settings."></canvas>
@@ -49,24 +50,35 @@ SOFTWARE.
 <div id="err" role="status"><h1>A still horizon.</h1><p>The live ocean needs a browser with WebGPU. You can continue exploring the portfolio, or open this scene in a WebGPU-enabled browser.</p><a class="fallback-link" href="index.html#work" target="_top">VIEW THE PORTFOLIO ↗</a><details><summary>Technical details</summary><pre id="error-detail"></pre></details><button type="button" onclick="location.reload()">TRY AGAIN ↻</button></div>
 <script type="module">// GINTER STUDIO adaptation of Noniv/web-ocean. Full MIT license is embedded above.
 const MOBILE=matchMedia('(pointer:coarse)').matches||innerWidth<700;
-const embedded=new URLSearchParams(location.search).get('embed')==='1';
+const qs=new URLSearchParams(location.search);
+const embedded=qs.get('embed')==='1';
+const divePresentation=embedded&&qs.get('presentation')==='dive';
+const dayDive=divePresentation&&qs.get('dive')==='day';
 document.body.classList.toggle('embedded',embedded);
+document.body.classList.toggle('dive-presentation',divePresentation);
 const reducedMotion=matchMedia('(prefers-reduced-motion:reduce)');
-let sceneVisible=true,userPaused=reducedMotion.matches,dirty=true,engineStopped=false,lookMode=false,quality='balanced';
-function showFallback(message,state='error'){engineStopped=true;document.body.dataset.state=state;document.getElementById('err').style.display='flex';document.getElementById('error-detail').textContent=message;document.getElementById('fps').textContent='STILL VIEW';}
+let sceneVisible=!divePresentation,userPaused=reducedMotion.matches,dirty=true,engineStopped=false,lookMode=false,quality='balanced';
+function showFallback(message,state='error'){
+  engineStopped=true;
+  document.body.dataset.state=state;
+  document.getElementById('err').style.display='flex';
+  document.getElementById('error-detail').textContent=message;
+  document.getElementById('fps').textContent='STILL VIEW';
+  if(divePresentation)parent.postMessage({type:'ginter-ocean-unavailable'},location.origin);
+}
 function reportOceanState(){if(embedded)parent.postMessage({type:'ginter-ocean-state',visible:sceneVisible,frame:document.getElementById('c').dataset.frame||'0',time:document.getElementById('c').dataset.simTime||'0'},location.origin);}
 addEventListener('message',e=>{if(e.source!==parent||e.origin!==location.origin||e.data?.type!=='ginter-ocean-visibility')return;sceneVisible=!!e.data.visible;document.body.dataset.visible=String(sceneVisible);if(sceneVisible)dirty=true;else setTimeout(reportOceanState,500);reportOceanState();});
 addEventListener('visibilitychange',()=>{if(!document.hidden)dirty=true;});
 
 // ---- js/wgsl/common.js ----
 // Shared constants and WGSL snippets.
-const N = 256;          // FFT resolution per cascade
-const LOGN = 8;
+const N = divePresentation ? 128 : 256;  // FFT resolution per cascade
+const LOGN = Math.log2(N);
 const CASCADES = 6;
-const SKY_W = MOBILE ? 128 : 192;      // sky-view LUT size
-const SKY_H = MOBILE ? 72 : 108;
-const ENV_SIZE = MOBILE ? 128 : 256;   // environment cube face size
-const ENV_MIPS = MOBILE ? 8 : 9;
+const SKY_W = MOBILE || divePresentation ? 128 : 192;      // sky-view LUT size
+const SKY_H = MOBILE || divePresentation ? 72 : 108;
+const ENV_SIZE = divePresentation ? 64 : MOBILE ? 128 : 256;   // environment cube face size
+const ENV_MIPS = Math.log2(ENV_SIZE) + 1;
 
 // Per-frame uniform block shared by every render / sky shader.
 // Layout must match the Float32Array offsets in main.js (FR_* constants).
@@ -907,24 +919,48 @@ fn cloudFbm(p: vec2f, fp: f32, oct: i32, billow: f32) -> f32 {
 fn lowEdge(q: vec2f, fp: f32, oct: i32) -> f32 {
   let t = F.cloudP.w;
   var p = q * 0.38 + vec2f(t * 0.004, t * 0.0012);
+  var moisture = q * 0.05;
+  var stretch = 1.7;
+  var growth = 0.0;
+  ${divePresentation ? /* wgsl */ `
+  // The lower clouds advect with the wind as their shape and density evolve.
+  let drift = q + t * vec2f(0.012, 0.0042);
+  let age = t * 0.0038;
+  p = drift * 0.38;
+  let shear = gnoise(p * 0.32 + vec2f(age * 0.64, 1.8 - age * 0.30));
+  p += vec2f(0.67, -0.35) * shear;
+  stretch = 1.20 + shear * 0.48;
+  moisture = drift * 0.078 + vec2f(-age * 0.43, age * 0.27);
+  growth = gnoise(drift * 0.19 + vec2f(age * 0.91, -age * 0.72)) * 0.28;
+  ` : ''}
   let w = vec2f(gnoise(p * 0.3 + vec2f(1.7, 9.2)), gnoise(p * 0.3 + vec2f(8.3, 2.8)));
   p += w * 1.4;
   // slightly elongated cells (cloud streets), mildly billowy small scales for ragged edges
-  let base = cloudFbm(p * vec2f(1.0, 1.7), fp * 0.65, oct, 0.35) * 1.3 + 0.5;
-  let large = gnoise(q * 0.05 + vec2f(3.1, 1.3)) * 0.7;
-  return base + large - (1.0 - F.cloudP.y);
+  let base = cloudFbm(p * vec2f(1.0, stretch), fp * 0.65, oct, ${divePresentation ? '0.54' : '0.35'}) * 1.3 + 0.5;
+  let large = gnoise(moisture + vec2f(3.1, 1.3)) * 0.7;
+  return base + large + growth - (1.0 - F.cloudP.y);
 }
-fn lowSoft(fp: f32) -> f32 { return 0.38 + min(fp * 0.65, 1.0) * 0.3; }
+fn lowSoft(fp: f32) -> f32 { return ${divePresentation ? '0.51' : '0.38'} + min(fp * 0.65, 1.0) * 0.3; }
 fn lowDensity(q: vec2f, fp: f32, oct: i32) -> f32 {
   return clamp(lowEdge(q, fp, oct) / lowSoft(fp), 0.0, 1.0);
 }
 fn highEdge(q: vec2f, fp: f32, oct: i32) -> f32 {
   let t = F.cloudP.w;
   // altostratus deck: smooth, slightly fibrous
-  let p = CLOUD_ROT * (q * vec2f(0.09, 0.20)) + vec2f(t * 0.0015, 0.0);
+  var p = CLOUD_ROT * (q * vec2f(0.09, 0.20)) + vec2f(t * 0.0015, 0.0);
+  var moisture = q * 0.012;
+  var thinning = 0.0;
+  ${divePresentation ? /* wgsl */ `
+  let drift = q + t * vec2f(0.022, -0.007);
+  let age = t * 0.0028;
+  p = CLOUD_ROT * (drift * vec2f(0.087, 0.24));
+  p.y += gnoise(p * 0.46 + vec2f(age, -age * 0.42)) * 0.44;
+  moisture = drift * 0.019 + vec2f(age * 0.31, -age * 0.22);
+  thinning = gnoise(p * 0.37 + vec2f(-age * 0.63, age * 0.34)) * 0.20;
+  ` : ''}
   let n = cloudFbm(p, fp * 0.2, oct, 0.0) * 1.25 + 0.5;
-  let big = gnoise(q * 0.012 + vec2f(7.0, 3.0)) * 0.6;
-  return n + big - (1.0 - F.atmo.z);
+  let big = gnoise(moisture + vec2f(7.0, 3.0)) * 0.6;
+  return n + big - thinning - (1.0 - F.atmo.z);
 }
 fn highSoft(fp: f32) -> f32 { return 0.85 + min(fp * 0.2, 1.0) * 0.3; }
 fn highDensity(q: vec2f, fp: f32, oct: i32) -> f32 {
@@ -1123,6 +1159,27 @@ const SUN_VIS = FRAME_WGSL + ATMO_CORE_WGSL + /* wgsl */ `
 @group(0) @binding(2) var skyLUT: texture_2d<f32>;
 @group(0) @binding(3) var sampC: sampler;
 @group(0) @binding(4) var<storage, read_write> sunVis: array<f32, 4>;
+${divePresentation ? /* wgsl */ `
+@group(0) @binding(5) var crestDisplacement: texture_2d_array<f32>;
+@group(0) @binding(6) var crestSampler: sampler;
+
+fn solarHorizon(dir: vec3f) -> f32 {
+  if (dir.y > 0.17) { return 1.0; }
+  var clearance = 2.0;
+  var distance = 0.12;
+  for (var i = 0; i < 35; i++) {
+    let ray = F.camPos.xyz + dir * distance;
+    var elevation = 0.0;
+    for (var c = 0u; c < ${CASCADES}u; c++) {
+      let uv = ray.xz * F.cascInvL[c >> 2u][c & 3u];
+      elevation += textureSampleLevel(crestDisplacement, crestSampler, uv, c, 0.8 + log2(1.0 + distance * 0.095)).y;
+    }
+    clearance = min(clearance, ray.y - elevation);
+    distance = distance * 1.17 + 0.13;
+  }
+  return smoothstep(-0.025, 0.032, clearance) * smoothstep(-0.004, 0.001, dir.y);
+}
+` : ''}
 ` + SKY_RENDER_FUNCS + SKY_CLOUD_FUNCS + /* wgsl */ `
 var<workgroup> part: array<f32, 8>;
 // one ray per thread (7 rays across the disc), then a tiny reduction
@@ -1137,6 +1194,7 @@ fn main(@builtin(local_invocation_index) k: u32) {
     let o = select(vec2f(cos(a), sin(a)) * 0.65, vec2f(0.0), k == 0u);
     let dir = normalize(sd + (tx * o.x + ty * o.y) * SUN_ANG_R);
     let cl = cloudLayers(dir, 0.0, vec2f(-1.0), &t);
+    ${divePresentation ? 't *= solarHorizon(dir);' : ''}
   }
   part[k] = t;
   workgroupBarrier();
@@ -1144,6 +1202,13 @@ fn main(@builtin(local_invocation_index) k: u32) {
     var acc = 0.0;
     for (var i = 0u; i < 7u; i++) { acc += part[i]; }
     sunVis[0] = acc / 7.0;
+    ${divePresentation ? /* wgsl */ `
+    let irradiance = sunIlluminance();
+    let tint = irradiance / max(0.00001, dot(irradiance, vec3f(0.2126, 0.7152, 0.0722)));
+    sunVis[1] = tint.r;
+    sunVis[2] = tint.g;
+    sunVis[3] = tint.b;
+    ` : ''}
   }
 }
 `;
@@ -1186,6 +1251,7 @@ struct VO { @builtin(position) pos: vec4f, @location(0) ndc: vec2f };
   let cl = cloudLayers(d2, pixAng, aa, &sunT);
   let disk=select(sunDisk(dir)*sunT,vec3f(0.0),F.windP[1].w>1.5);
   let L=skyAtmo(d2)*(1.0-cl.a)+cl.rgb+disk;
+  ${divePresentation ? 'if (dir.y < -0.01) { return vec4f(L, -5.0); }' : ''}
   return vec4f(L,-1.0-cl.a);
 }
 `;
@@ -1263,7 +1329,7 @@ fn foamPattern(xz: vec2f, t: f32) -> f32 {
   return a * 0.78 + b * 0.22;
 }
 
-@fragment fn fs(in: VSOut) -> @location(0) vec4f {
+@fragment fn fs(in: VSOut${divePresentation ? ', @builtin(front_facing) upperSide: bool' : ''}) -> @location(0) vec4f {
   let xz = in.xz;
   var s = vec2f(0.0);
   var jxx = 0.0;
@@ -1327,7 +1393,7 @@ fn foamPattern(xz: vec2f, t: f32) -> f32 {
   let G = 1.0 / (1.0 + lambdaSmith(V, cov) + lambdaSmith(Ld, cov));
   let Fh = fresnelWater(dot(V, Hv));
   var spec = sunE * (Fh * Dm * G / (4.0 * max(V.y, 0.02))) * step(0.0, Ld.y);
-  if(F.windP[1].w>0.5&&F.windP[1].w<1.5){spec*=0.65;}
+  if(F.windP[1].w>0.5&&F.windP[1].w<1.5){spec*=0.28;}
   
 
   // ---- sky reflection ----
@@ -1413,6 +1479,12 @@ fn foamPattern(xz: vec2f, t: f32) -> f32 {
     return vec4f(fwl.r, fwl.g, fresh, 1.0) * 0.2;
   }
   var col = body * (1.0 - Fr) + refl * Fr + spec;
+  ${divePresentation ? /* wgsl */ `
+  // Within the camera port, the very near face of the wave has a shorter reflection path.
+  let nearPort = smoothstep(0.25, 0.38, F.windP[0].w) * (1.0 - smoothstep(0.28, 4.6, dist));
+  let capillary = 0.90 + 0.2 * smoothstep(-0.16, 0.16, sl.x + sl.y * 0.6);
+  col = mix(col, (body * 0.56 + refl * 0.21) * capillary + spec, nearPort * F.windP[1].x * 0.74);
+  ` : ''}
   col = mix(col, foamLit, foamMask * 0.95);
 
   // ---- aerial perspective ----
@@ -1423,6 +1495,7 @@ fn foamPattern(xz: vec2f, t: f32) -> f32 {
   col = col * T + fogCol * (1.0 - T);
   let specAfter=max(spec,vec3f(0.0))*T*(1.0-clamp(foamMask*0.95,0.0,1.0));
   let directLight=dot(specAfter,vec3f(0.2126,0.7152,0.0722));
+  ${divePresentation ? 'if (!upperSide) { return vec4f(0.0, 0.0, 0.0, -5.0); }' : ''}
   return vec4f(col,directLight);
 }
 `;
@@ -1524,12 +1597,35 @@ fn tap(uv: vec2f) -> vec3f { return textureSampleLevel(src, samp, uv, 0.0).rgb; 
 }
 `;
 
-const COMPOSITE = FS_TRI + /* wgsl */ `
-struct P { p: vec4f, q: vec4f };  // p: exposure, bloom, frame, vignette; q: saturation, contrast, warmth, grain
+const diveShader = divePresentation ? (await import('./underwater-water.js?v=dive-refraction')).diveOptics : '';
+const COMPOSITE = FS_TRI + (divePresentation ? FRAME_WGSL : '') + /* wgsl */ `
+struct P { p: vec4f, q: vec4f, ${divePresentation ? 'dive: vec4f,' : ''} };  // p: exposure, bloom, frame, vignette; q: saturation, contrast, warmth, grain
 @group(0) @binding(0) var hdr: texture_2d<f32>;
 @group(0) @binding(1) var bloom: texture_2d<f32>;
 @group(0) @binding(2) var samp: sampler;
 @group(0) @binding(3) var<uniform> U: P;
+${diveShader}
+${divePresentation ? /* wgsl */ `
+@group(0) @binding(9) var<storage, read> directSun: array<f32, 4>;
+
+fn skyAtPixel(pixel: vec2f) -> f32 {
+  let tag = textureLoad(hdr, vec2i(pixel), 0).a;
+  return select(0.0, 1.0, tag < -0.65 && tag > -2.3);
+}
+
+fn visibleSolarDisk(dims: vec2f) -> f32 {
+  let forward = dot(F.sunDir.xyz, F.camFwd.xyz);
+  if (forward <= 0.0) { return 1.0; }
+  let dx = dot(F.sunDir.xyz, F.camRight.xyz) / (forward * dot(F.camRight.xyz, F.camRight.xyz));
+  let dy = dot(F.sunDir.xyz, F.camUp.xyz) / (forward * dot(F.camUp.xyz, F.camUp.xyz));
+  let pixel = vec2f(0.5 + 0.5 * dx, 0.5 - 0.5 * dy) * dims;
+  let offset = max(1.0, 0.0037 * dims.y / (2.0 * length(F.camUp.xyz)));
+  if (any(pixel < vec2f(offset)) || any(pixel >= dims - offset)) { return 1.0; }
+  return (skyAtPixel(pixel) * 2.0 + skyAtPixel(pixel + vec2f(offset, 0.0))
+    + skyAtPixel(pixel - vec2f(offset, 0.0)) + skyAtPixel(pixel - vec2f(0.0, offset))
+    + skyAtPixel(pixel + vec2f(0.0, offset))) / 6.0;
+}
+` : ''}
 
 fn agxContrast(x: vec3f) -> vec3f {
   let x2 = x * x;
@@ -1561,12 +1657,35 @@ fn agxLook(v: vec3f, sat: f32, power: f32) -> vec3f {
 fn ign(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(0.06711056, 0.00583715)))); }
 
 @fragment fn fs(in: VO) -> @location(0) vec4f {
+  ${divePresentation ? 'if (U.dive.x > 0.57) { return vec4f(diveColor(vec3f(0.0), in.uv, in.pos.xy, 1.0, 0.0), 1.0); }' : ''}
   let dims = vec2f(textureDimensions(hdr));
   let pc = vec2i(in.pos.xy);
-  var c = textureLoad(hdr, pc, 0).rgb;
+  var uv = in.uv;
+  let surfaceSample = textureLoad(hdr, pc, 0);
+  var c = surfaceSample.rgb;
+  var bloomWeight = U.p.y;
+  ${divePresentation ? /* wgsl */ `
+  var lens = vec4f(0.0);
+  if (U.dive.x > 0.17) {
+    lens = diveLens(in.uv);
+    if (U.dive.x > 0.30) {
+      lens.z = max(lens.z, smoothstep(2.5, 4.8, -surfaceSample.a));
+    }
+    uv += lens.xy;
+    if (lens.w > 0.001) { c = textureSampleLevel(hdr, samp, uv, 0.0).rgb; }
+  }
+  if (U.dive.w > 0.65 && F.sunDir.y < 0.11) {
+    // Use the depth-resolved sky tags at the actual disc to catch crests between horizon samples.
+    let visible = visibleSolarDisk(dims);
+    let displayedSpecular = max(textureSampleLevel(hdr, samp, uv, 0.0).a, 0.0);
+    let tint = vec3f(directSun[1], directSun[2], directSun[3]);
+    c = max(vec3f(0.0), c - tint * displayedSpecular * (1.0 - visible));
+    bloomWeight *= visible;
+  }
+  ` : ''}
   // the up-chain accumulates 8 blur levels
-  let b = textureSampleLevel(bloom, samp, in.uv, 0.0).rgb * (1.0 / 8.0);
-  c = mix(c, b, U.p.y);
+  let b = textureSampleLevel(bloom, samp, uv, 0.0).rgb * (1.0 / 8.0);
+  c = mix(c, b, bloomWeight);
   c *= U.p.x;
   // subtle vignette
   let d = (in.uv - 0.5) * vec2f(dims.x / dims.y, 1.0);
@@ -1581,6 +1700,7 @@ fn ign(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(0.0671105
   // triangular dither against banding in the sky gradients
   let n = ign(in.pos.xy + U.p.z * 5.588238) + ign(in.pos.xy * 1.37 + 17.0 + U.p.z * 3.1) - 1.0;
   o += n / 255.0;
+  ${divePresentation ? 'if (U.dive.x > 0.17) { o = diveColor(clamp(o, vec3f(0.0), vec3f(1.0)), in.uv, in.pos.xy, lens.z, lens.w); }' : ''}
   return vec4f(clamp(o, vec3f(0.0), vec3f(1.0)), 1.0);
 }
 `;
@@ -1595,7 +1715,6 @@ fn ign(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(0.0671105
 
 
 
-const qs = new URLSearchParams(location.search);
 const DBG = Number(qs.get('dbg')) || 0;
 const D2R = Math.PI / 180;
 const GU = globalThis.GPUBufferUsage;
@@ -1645,7 +1764,7 @@ async function main() {
   if (!navigator.gpu || qs.has('forceFallback')) fail('WebGPU is unavailable in this browser.');
   const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
   if (!adapter) fail('No WebGPU adapter found.');
-  const hasTS = adapter.features.has('timestamp-query');
+  const hasTS = !divePresentation && adapter.features.has('timestamp-query');
   const device = await adapter.requestDevice({
     requiredFeatures: hasTS ? ['timestamp-query'] : [],
   });
@@ -1814,7 +1933,9 @@ async function main() {
   const bgMS = bg(msPipe, [{ buffer: atmoUBO }, transView, sampClamp, msView], 'ms');
   const bgSkyView = bg(skyViewPipe, [{ buffer: frameUBO }, transView, msView, sampClamp, skyView], 'skyview');
   const bgEnv = bg(envPipe, [{ buffer: frameUBO }, transView, skyView, sampClamp, lvl(envTex, 0)], 'env');
-  const bgSunVis = bg(sunVisPipe, [{ buffer: frameUBO }, transView, skyView, sampClamp, { buffer: sunVisBuf }], 'sunvis');
+  const sunBindings = [{ buffer: frameUBO }, transView, skyView, sampClamp, { buffer: sunVisBuf }];
+  if (divePresentation) sunBindings.push(fullArr(dispTex), samplerSim);
+  const bgSunVis = bg(sunVisPipe, sunBindings, 'sunvis');
   const bgCubeMips = [];
   for (let m = 1; m < ENV_MIPS; m++) bgCubeMips.push(bg(cubeMipPipe, [lvl(envTex, m - 1), lvl(envTex, m)], 'cubemip' + m));
 
@@ -1912,8 +2033,8 @@ async function main() {
   // --------------------------------------------------------------------------------------
   const BLOOM_LEVELS = 8;
   const linSamp = device.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
-  const compUBO = mkBuf(32, GU.UNIFORM | GU.COPY_DST, 'composite ubo');
-  const compData = new Float32Array(8);
+  const compData = new Float32Array(divePresentation ? 12 : 8);
+  const compUBO = mkBuf(compData.byteLength, GU.UNIFORM | GU.COPY_DST, 'composite ubo');
   const bloomUBOs = [];
   for (let i = 0; i < BLOOM_LEVELS * 2; i++) bloomUBOs.push(mkBuf(16, GU.UNIFORM | GU.COPY_DST, 'bloom ubo'));
 
@@ -1931,8 +2052,8 @@ async function main() {
 
   function resize() {
     const fw = Number(qs.get('w')) || 0, fh = Number(qs.get('h')) || 0;
-    const maxPixels=quality==='high'?3600000:(MOBILE?550000:1600000);
-    const dpr=Math.min(devicePixelRatio||1,quality==='high'?2:(MOBILE?1.25:1.5));
+    const maxPixels=divePresentation?(MOBILE?420000:800000):quality==='high'?3600000:(MOBILE?550000:1600000);
+    const dpr=Math.min(devicePixelRatio||1,divePresentation?1.25:quality==='high'?2:(MOBILE?1.25:1.5));
     const scale=Math.min(dpr,Math.sqrt(maxPixels/Math.max(1,canvas.clientWidth*canvas.clientHeight)));
     const w=fw||Math.max(256,Math.round(canvas.clientWidth*scale));
     const h=fh||Math.max(256,Math.round(canvas.clientHeight*scale));
@@ -1970,7 +2091,9 @@ async function main() {
       upBGs.push(bg(upPipe, [bv[m], linSamp, { buffer: ubo }]));
       upPasses.push({ colorAttachments: [{ view: bv[m - 1], loadOp: 'load', storeOp: 'store' }] });
     }
-    bgComp = bg(compPipe, [hdrView, bv[0], linSamp, { buffer: compUBO }]);
+    const compositeBindings=[hdrView,bv[0],linSamp,{buffer:compUBO}];
+    if(divePresentation)compositeBindings.push({buffer:frameUBO},fullArr(dispTex),fullArr(derivTex),samplerSim,envCubeView,{buffer:sunVisBuf});
+    bgComp=bg(compPipe,compositeBindings);
   }
 
   // --------------------------------------------------------------------------------------
@@ -2025,6 +2148,29 @@ async function main() {
   // --------------------------------------------------------------------------------------
   const cam = { x:0, y:3.2, z:0, yaw:0, pitch:-4.5*D2R, fovY:58*D2R, speed:6 };
   let eyeHeight=3.2, verticalVelocity=0, floating=true, dragging=false, pointerId=null;
+  let diveProgress=0,diveRevision=0,paintedDiveRevision=-1,diveFramesInFlight=0;
+  let diveNight=dayDive?0:1, renderedDiveNight=-1;
+  let diveLighting=null, lastLightingStart=-1, timeLapseProgress=0;
+  if(divePresentation){
+    addEventListener('message',event=>{
+      if(event.source!==parent||event.origin!==location.origin||event.data?.type!=='ginter-ocean-dive')return;
+      const {progress,night,lighting,revision,visible}=event.data;
+      if(!Number.isFinite(progress)||!Number.isFinite(night)||!Number.isSafeInteger(revision)||revision<diveRevision)return;
+      if(sceneVisible!==visible||revision!==diveRevision)dirty=true;
+      diveProgress=Math.max(0,Math.min(1,progress));
+      if(lighting&&lighting.duration>0&&[lighting.start,lighting.duration,lighting.from,lighting.to].every(Number.isFinite)){
+        if(lighting.start>lastLightingStart){
+          diveLighting=lighting;
+          lastLightingStart=lighting.start;
+          timeLapseProgress=0;
+        }
+      }else if(!diveLighting){
+        diveNight=Math.max(0,Math.min(1,night));
+      }
+      diveRevision=revision;
+      sceneVisible=visible===true;
+    });
+  }
   let pointerX=0, pointerY=0;
   const keys=Object.create(null);
   const movementCodes=new Set(['KeyW','KeyA','KeyS','KeyD','KeyE','KeyQ','KeyC','ShiftLeft','ShiftRight']);
@@ -2045,6 +2191,16 @@ async function main() {
   document.getElementById('look').addEventListener('click',()=>{lookMode=!lookMode;document.body.classList.toggle('look-mode',lookMode);document.getElementById('look').setAttribute('aria-pressed',String(lookMode));document.getElementById('look').textContent=lookMode?'SCROLL ↕':'LOOK ↔';clearInput();});
   for(const button of document.querySelectorAll('[data-move]')){const stop=e=>{keys[button.dataset.move]=false;if(e?.pointerId!==undefined&&button.hasPointerCapture(e.pointerId))button.releasePointerCapture(e.pointerId);};button.addEventListener('pointerdown',e=>{e.preventDefault();keys[button.dataset.move]=true;button.setPointerCapture(e.pointerId);dirty=true;});button.addEventListener('pointerup',stop);button.addEventListener('pointercancel',stop);button.addEventListener('lostpointercapture',stop);button.addEventListener('keydown',e=>{if(e.code==='Space'||e.code==='Enter'){keys[button.dataset.move]=true;dirty=true;e.preventDefault();}});button.addEventListener('keyup',e=>{if(e.code==='Space'||e.code==='Enter')stop();});button.addEventListener('blur',stop);}
   function updateCamera(dt,simDt){
+    if(divePresentation){
+      const approach=diveEase(0,.39);
+      const submerged=diveEase(.34,.68);
+      const lookToSurface=diveEase(.41,.66);
+      cam.y=3.9-3.60*approach-4.5*submerged-3.6*diveEase(.58,.97);
+      cam.pitch=(-4.5-12.5*approach+30.5*lookToSurface)*D2R;
+      cam.z=-6.4*diveEase(0,.76);
+      cam.fovY=(58+4*submerged)*D2R;
+      return;
+    }
     const fwd=(keys.KeyW?1:0)-(keys.KeyS?1:0),str=(keys.KeyD?1:0)-(keys.KeyA?1:0),up=(keys.KeyE?1:0)-(keys.KeyQ||keys.KeyC?1:0);
     const boost=keys.ShiftLeft||keys.ShiftRight?4:1;
     const norm=Math.max(1,Math.hypot(fwd,str)),v=cam.speed*boost*dt/norm;
@@ -2054,15 +2210,34 @@ async function main() {
     else{cam.y+=up*v;cam.y=Math.max(waterH+.9,Math.min(3000,cam.y));}
   }
 
-  // Dusk is the only ocean scene.
+  function diveEase(start,end){
+    const t=Math.max(0,Math.min(1,(diveProgress-start)/(end-start)));
+    return t*t*(3-2*t);
+  }
+
   const OCEAN_PRESETS={
     dusk:{label:'Dusk',code:0,pose:{y:3.9,pitch:-4.5,floating:true},quality:'high',params:{windSpeed:6.3,swellHs:2.1,choppy:0,foam:0,sunElev:-.1,sunAzim:4,exposure:.5,haze:6,clouds:.31,veil:.28,turbidity:1.6,bloom:.10}}
   };
+  if(divePresentation){
+    OCEAN_PRESETS.daylight={label:'Daylight',code:1,pose:OCEAN_PRESETS.dusk.pose,quality:'high',params:{
+      windSpeed:6.3,swellHs:2.1,choppy:0,foam:0,sunElev:32,sunAzim:-39,exposure:.72,haze:3.2,clouds:.29,veil:.2,turbidity:1.05,bloom:.035
+    }};
+  }
+  function updateDiveLight(){
+    const daylight=OCEAN_PRESETS.daylight.params;
+    const light=(day,dusk)=>day+(dusk-day)*diveNight;
+    P.sunElev=light(daylight.sunElev,0.45);
+    P.sunAzim=light(daylight.sunAzim,0);
+    P.exposure=light(daylight.exposure,0.63);
+    P.bloom=light(daylight.bloom,0.075);
+    P.turbidity=light(daylight.turbidity,1.23);
+  }
   let currentPreset='dusk';
   const savedLooks={};
   const presetKeys=Object.keys(OCEAN_PRESETS.dusk.params);
   const sceneStorageKey='ginter-ocean-dusk-v1';
   function saveSceneSettings(){
+    if(divePresentation)return;
     savedLooks[currentPreset]={params:Object.fromEntries(presetKeys.map(k=>[k,P[k]])),quality};
     try{localStorage.setItem(sceneStorageKey,JSON.stringify({active:currentPreset,looks:savedLooks}));}catch{}
   }
@@ -2091,7 +2266,8 @@ async function main() {
     saveSceneSettings();
   }
   function initOceanPresets(){
-    const initial='dusk';
+    const initial=dayDive?'daylight':'dusk';
+    if(divePresentation){applyOceanPreset('daylight',false);return;}
     try{
       const currentRecord=localStorage.getItem(sceneStorageKey);
       const record=JSON.parse(currentRecord||localStorage.getItem('ginter-ocean-scenes-v3')||'null');
@@ -2175,7 +2351,9 @@ async function main() {
   // --------------------------------------------------------------------------------------
   // Per-frame uniforms
   // --------------------------------------------------------------------------------------
+  const diveCloudTravel = 640;
   let simTime = Number(qs.get('t')) || 0;
+  let cloudTime = simTime + (divePresentation && !dayDive ? diveCloudTravel : 0);
   let frameIndex = 0;
 
   function writeFrame(time) {
@@ -2205,6 +2383,7 @@ async function main() {
     f[36] = W; f[37] = H; f[38] = 1 / W; f[39] = 1 / H;
     for (let c = 0; c < C; c++) { f[40 + c] = CASC_L[c]; f[48 + c] = 1 / CASC_L[c]; }
     f[56] = Math.cos(P.windDir * D2R); f[57] = Math.sin(P.windDir * D2R); f[58] = P.windSpeed; f[63]=OCEAN_PRESETS[currentPreset].code;
+    if(divePresentation){f[59]=diveProgress;f[60]=diveNight;}
     f[64] = R0; f[65] = GRID; f[66] = FOAM_LEVEL_SIZE[0]; f[67] = FOAM_LEVEL_SIZE[1];
     f[68] = P.exposure; f[69] = P.bloom; f[70] = frameIndex; f[71] = DBG;
     f[72] = P.haze; f[73] = Math.max(cam.y, 10) * 0.001; f[74] = P.veil; f[75] = 0.9;
@@ -2216,7 +2395,7 @@ async function main() {
     f[89] = (13.558e-3 + 4.40e-3 * P.haze) * 1e-3;
     f[90] = (33.1e-3 + 4.40e-3 * P.haze) * 1e-3;
     f[91] = 1.1e-4;
-    f[92] = 1.5; f[93] = P.clouds; f[94] = 2.2; f[95] = time;
+    f[92] = 1.5; f[93] = P.clouds; f[94] = 2.2; f[95] = divePresentation ? cloudTime : time;
     device.queue.writeBuffer(frameUBO, 0, f);
   }
 
@@ -2300,14 +2479,28 @@ async function main() {
     requestAnimationFrame(frame);
     if(engineStopped)return;
     if(!sceneVisible||document.hidden){last=now;document.body.dataset.running='false';return;}
+    if(diveFramesInFlight>=2)return;
     const moving=dragging||Object.values(keys).some(Boolean);
     if(userPaused&&!dirty&&!moving){last=now;document.body.dataset.running='false';return;}
     if(now-lastRender<(MOBILE?1000/30:1000/60)-1&&!dirty)return;
     resize();
     const dt=Math.min(.05,Math.max(.001,(now-last)/1000));last=now;lastRender=now;
     const simDt=userPaused?0:dt;
+    let timeLapseStep=0;
+    if(diveLighting){
+      const {from,to,start,duration}=diveLighting;
+      const t=Math.max(0,Math.min(1,(performance.timeOrigin+now-start)/duration));
+      const ease=t*t*(3-2*t);
+      diveNight=from+(to-from)*ease;
+      // Integrate the speed ramp analytically so skipped frames don't change the wind-up or settle.
+      const travel=t*t*t*(10+t*(-15+6*t));
+      timeLapseStep=(travel-timeLapseProgress)*(to-from);
+      timeLapseProgress=travel;
+      if(t===1)diveLighting=null;
+    }
     updateCamera(dt,simDt);
-    simTime=(simTime+simDt)%LOOP;
+    simTime=(simTime+simDt+timeLapseStep*19.5+LOOP)%LOOP;
+    cloudTime+=simDt+timeLapseStep*diveCloudTravel;
     frameIndex++;
     document.body.dataset.running=String(!userPaused);
     canvas.dataset.frame=String(frameIndex);
@@ -2318,13 +2511,21 @@ async function main() {
     if(fpsT>.5||dirty){const fps=fpsN/fpsAcc;renderStatus.textContent=Math.round(fps)+' FPS · '+W+' × '+H+' · '+(userPaused?'Paused':'Live');cameraStatus.textContent='Position '+cam.x.toFixed(1)+' / '+cam.y.toFixed(1)+' / '+cam.z.toFixed(1)+' m · '+(floating?'Floating':'Free camera');fpsAcc=0;fpsN=0;fpsT=0;}
     dirty=false;
 
+    const relight=divePresentation&&diveNight!==renderedDiveNight;
+    if(relight){
+      updateDiveLight();
+      renderedDiveNight=diveNight;
+    }
     writeFrame(simTime);
     writeSimStatic();
     simF[52] = simTime; simF[53] = simDt;
     device.queue.writeBuffer(simUBO, 0, simF);
     writeFoamUniforms(simDt);
-    selectAll();
-    if (nodeCount) device.queue.writeBuffer(instBuf, 0, instData, 0, nodeCount * 4);
+    const renderSurface=!divePresentation||diveProgress<=.57;
+    if(renderSurface){
+      selectAll();
+      if(nodeCount)device.queue.writeBuffer(instBuf,0,instData,0,nodeCount*4);
+    }
 
     const enc = device.createCommandEncoder();
     const cp = enc.beginComputePass(computeDesc);
@@ -2346,10 +2547,12 @@ async function main() {
       needLUT = false;
     }
     encodeSim(cp);
-    cp.setPipeline(probePipe);
-    cp.setBindGroup(0, bgProbe);
-    cp.dispatchWorkgroups(1);
-    if(frameIndex<3||envFull>0||frameIndex%(MOBILE?8:4)===0){cp.setPipeline(skyViewPipe);cp.setBindGroup(0,bgSkyView);cp.dispatchWorkgroups(Math.ceil(SKY_W/8),Math.ceil(SKY_H/8));}
+    if(!divePresentation){
+      cp.setPipeline(probePipe);
+      cp.setBindGroup(0,bgProbe);
+      cp.dispatchWorkgroups(1);
+    }
+    if(relight||frameIndex<3||envFull>0||frameIndex%(MOBILE?8:4)===0){cp.setPipeline(skyViewPipe);cp.setBindGroup(0,bgSkyView);cp.dispatchWorkgroups(Math.ceil(SKY_W/8),Math.ceil(SKY_H/8));}
     cp.setPipeline(sunVisPipe);
     cp.setBindGroup(0, bgSunVis);
     cp.dispatchWorkgroups(1);
@@ -2366,36 +2569,39 @@ async function main() {
     }
     cp.end();
 
-    const rp = enc.beginRenderPass(mainPass);
-    if (nodeCount) {
-      rp.setPipeline(oceanPipe);
-      rp.setBindGroup(0, bgOcean[foamCur]);
-      rp.setVertexBuffer(0, instBuf);
-      rp.setIndexBuffer(idxBuf, 'uint16');
-      rp.drawIndexed(GRID * GRID * 6, nodeCount);
-    }
-    rp.setPipeline(skyPipe);
-    rp.setBindGroup(0, bgSky);
-    rp.draw(3);
-    rp.end();
+    if (renderSurface) {
+      const rp = enc.beginRenderPass(mainPass);
+      if (nodeCount) {
+        rp.setPipeline(oceanPipe);
+        rp.setBindGroup(0, bgOcean[foamCur]);
+        rp.setVertexBuffer(0, instBuf);
+        rp.setIndexBuffer(idxBuf, 'uint16');
+        rp.drawIndexed(GRID * GRID * 6, nodeCount);
+      }
+      rp.setPipeline(skyPipe);
+      rp.setBindGroup(0, bgSky);
+      rp.draw(3);
+      rp.end();
 
-    for (let m = 0; m < BLOOM_LEVELS; m++) {
-      const p = enc.beginRenderPass(downPasses[m]);
-      p.setPipeline(downPipe);
-      p.setBindGroup(0, downBGs[m]);
-      p.draw(3);
-      p.end();
-    }
-    for (let i = 0; i < upPasses.length; i++) {
-      const p = enc.beginRenderPass(upPasses[i]);
-      p.setPipeline(upPipe);
-      p.setBindGroup(0, upBGs[i]);
-      p.draw(3);
-      p.end();
+      for (let m = 0; m < BLOOM_LEVELS; m++) {
+        const p = enc.beginRenderPass(downPasses[m]);
+        p.setPipeline(downPipe);
+        p.setBindGroup(0, downBGs[m]);
+        p.draw(3);
+        p.end();
+      }
+      for (let i = 0; i < upPasses.length; i++) {
+        const p = enc.beginRenderPass(upPasses[i]);
+        p.setPipeline(upPipe);
+        p.setBindGroup(0, upBGs[i]);
+        p.draw(3);
+        p.end();
+      }
     }
 
     compData[0] = P.exposure; compData[1] = P.bloom; compData[2] = frameIndex % 64; compData[3] = 0.10;
-    compData[4] = 1.05; compData[5] = 1.06; compData[6] = -0.19; compData[7] = 0;
+    compData[4] = 1.05; compData[5] = 1.06; compData[6] = divePresentation ? -0.07 - diveNight * 0.10 : -0.19; compData[7] = 0;
+    if(divePresentation){compData[8]=diveProgress;compData[11]=diveNight;}
     device.queue.writeBuffer(compUBO, 0, compData);
     const swapTex = ctx.getCurrentTexture();
     compPass.colorAttachments[0].view = swapTex.createView();
@@ -2406,7 +2612,7 @@ async function main() {
     pc.end();
 
     let doProbe = false;
-    if (!probePending && (frameIndex & 7) === 0) {
+    if (!divePresentation && !probePending && (frameIndex & 7) === 0) {
       enc.copyBufferToBuffer(probeOut, 0, probeRead, 0, 16);
       doProbe = true;
     }
@@ -2418,6 +2624,16 @@ async function main() {
     }
     submitList[0] = enc.finish();
     device.queue.submit(submitList);
+    if(divePresentation){
+      diveFramesInFlight++;
+      const revision=diveRevision;
+      device.queue.onSubmittedWorkDone().then(()=>{
+        if(sceneVisible&&revision===diveRevision&&revision!==paintedDiveRevision){
+          paintedDiveRevision=revision;
+          parent.postMessage({type:'ginter-ocean-picture',revision},location.origin);
+        }
+      }).catch(()=>{}).finally(()=>{diveFramesInFlight--;});
+    }
     if (doProbe) { probePending = true; probeRead.mapAsync(GPUMapMode.READ).then(onProbe, onProbeFail); }
     if (doTs) { tsPending = true; tsRead.mapAsync(GPUMapMode.READ).then(onTsMapped, onTsFail); }
 

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#08090a"><meta name="description" content="Shadow Pact: a Week 1 card roguelike design proposal by Jialong Xu about addiction, borrowed power, and recovering agency."><title>SHADOW PACT — GINTER STUDIO</title><link rel="stylesheet" href="style.css?v=20261029-shadow-pact-concepts-v3"><link rel="stylesheet" href="projects/project.css?v=20261029-shadow-pact-concepts-v3"><style>/* SHADOW PACT proposal additions. Reuses GINTER STUDIO's existing project design without replacing its shared styles. */
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#08090a"><meta name="description" content="Shadow Pact: a Week 1 card roguelike design proposal by Jialong Xu about addiction, borrowed power, and recovering agency."><title>SHADOW PACT — GINTER STUDIO</title><link rel="stylesheet" href="portfolio-style.css?v=portfolio-20261130"><link rel="stylesheet" href="projects/project.css?v=portfolio-20261130"><style>/* SHADOW PACT proposal additions. Reuses GINTER STUDIO's existing project design without replacing its shared styles. */
 :root {
   --proposal-ground: #07090b;
   --proposal-surface: #0c1014;
@@ -171,7 +171,7 @@ html:has(.shadow-proposal), body.shadow-proposal { overflow-x: clip; }
 .shadow-proposal .closing-quote p { margin: 28px 0 22px; max-width: 650px; color: var(--proposal-copy); font-size: var(--proposal-text); font-weight: 400; letter-spacing: 0; line-height: 1.95; }
 .shadow-proposal .closing-quote blockquote { margin: 0; }
 .shadow-proposal .closing-quote cite { display: block; margin-top: 25px; color: var(--proposal-muted); font-size: var(--proposal-small); font-style: normal; letter-spacing: 0; line-height: 1.8; }
-.shadow-proposal .proposal-footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px 32px; padding: 35px 6%; border-top: 1px solid var(--proposal-rule); background: var(--proposal-ground); color: var(--proposal-muted); font-size: var(--proposal-small); line-height: 1.8; }
+.shadow-proposal .proposal-footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px 32px; padding: 35px 6%; background: var(--proposal-ground); color: var(--proposal-muted); font-size: var(--proposal-small); line-height: 1.8; }
 .shadow-proposal .proposal-footer a { display: inline-flex; align-items: center; min-height: 44px; color: var(--proposal-copy); }
 .shadow-proposal .proposal-footer a:hover { color: var(--proposal-ink); }
 .shadow-proposal .proposal-lightbox { width: min(1520px, calc(100% - 40px)); max-width: none; max-height: calc(100svh - 40px); margin: auto; padding: 22px; border: 1px solid var(--proposal-rule); background: var(--proposal-ground); color: var(--proposal-ink); overflow: auto; overscroll-behavior: contain; }
@@ -259,9 +259,12 @@ html:has(.shadow-proposal), body.shadow-proposal { overflow-x: clip; }
 .shadow-proposal .play-frame{display:block;width:100%;height:940px;border:1px solid var(--proposal-rule);background:#151916}
 @media(max-width:800px){.shadow-proposal .play-heading{grid-template-columns:1fr;gap:15px}.shadow-proposal .play-section{padding-top:60px;padding-bottom:60px}.shadow-proposal .play-frame{height:1160px}}
 @media(max-width:540px){.shadow-proposal .play-section{padding:50px 3%}.shadow-proposal .play-heading{padding-inline:3%}.shadow-proposal .play-frame{height:1240px}.shadow-proposal .play-section>.project-note{padding-inline:3%}}
-</style></head><body class="project-page shadow-proposal">
+</style>
+  <link rel="stylesheet" href="site-scroll.css?v=portfolio-rail">
+  <script type="module" src="site-scroll.js?v=portfolio-rail"></script>
+</head><body class="project-page shadow-proposal">
 <a class="skip" href="#main">Skip to proposal</a>
-<header class="project-header"><a class="brand" href="index.html">GINTER STUDIO</a><a class="project-back" href="index.html#work"><span aria-hidden="true">↖</span> BACK TO WORK</a></header>
+<header class="project-header"><a class="brand" href="index.html">GINTER STUDIO</a><a class="project-back" href="projects.html"><span aria-hidden="true">↖</span> Back to Projects</a></header>
 <main class="project-main" id="main">
   <div class="project-title" id="introduction">
     <div class="project-kicker"><span>Hallucination / Week 1 proposal</span><span>Browser game / Card roguelike</span></div>
@@ -354,7 +357,7 @@ html:has(.shadow-proposal), body.shadow-proposal { overflow-x: clip; }
 
   <section class="closing-quote" aria-labelledby="closing-title"><h2 id="closing-title">Dream without action<br>is hallucination.</h2><p>This sentence was on a sticker on my luggage and in my social profile for years. I want it to appear after the player has actually made the choices the journey asks of them.</p><a class="project-inline-link" href="#journey">Review the proposed journey</a></section>
 </main>
-<footer class="project-footer proposal-footer"><a href="index.html#work">↖ ALL WORK</a><a href="#introduction">BACK TO THE PROPOSAL ↑</a><span>GINTER STUDIO / Jialong Xu / 2026</span></footer>
+<footer class="project-footer proposal-footer"><a href="projects.html">Back to Projects</a><span>GINTER STUDIO / Jialong Xu / 2026</span></footer>
 <dialog class="proposal-lightbox" id="proposal-lightbox" aria-label="Expanded project image"><button type="button" id="close-lightbox">Close image</button><img id="lightbox-image" alt=""><p id="lightbox-caption"></p></dialog>
 <script type="module">
 const lightbox=document.querySelector('#proposal-lightbox');

@@ -7,6 +7,7 @@
   --architecture-gutter: max(6%, calc((100% - 1240px) / 2));
 }
 
+.architecture-page { background: var(--architecture-ground); }
 .architecture-page main { max-width: none; }
 .architecture-surface {
   position: relative;
@@ -31,23 +32,9 @@
   pointer-events: none;
 }
 .architecture-title h1 { font-size: clamp(48px, 8.4vw, 116px); line-height: .99; letter-spacing: -.065em; }
-.architecture-title a {
-  display: inline-flex;
-  align-items: center;
-  margin-block-start: 12px;
-  min-height: 44px;
-  font-size: 14px;
-  pointer-events: auto;
-  text-decoration: underline;
-  text-underline-offset: 7px;
-}
 .architecture-album {
-  width: min(88%, 1240px);
-  margin-inline: auto;
   padding-block-start: clamp(40px, 8vw, 112px);
 }
-.architecture-album .spread { margin-bottom: clamp(64px, 11vw, 160px); }
-.architecture-album .spread.mixed { grid-template-columns: minmax(0, 8fr) minmax(0, 3fr); }
 .architecture-credit {
   display: flex;
   flex-wrap: wrap;
@@ -55,7 +42,7 @@
   gap: 10px 20px;
   color: var(--photo-muted);
   font-size: 14px;
-  margin: 0 0 56px;
+  margin: 26px 0 56px;
 }
 .architecture-credit p { margin: 0; }
 .architecture-credit summary {
@@ -73,7 +60,6 @@
   .architecture-surface { height: max(420px, calc(100svh - 112px)); }
   .architecture-title { padding-bottom: 24px; }
   .architecture-title h1 { font-size: clamp(42px, 12vw, 62px); }
-  .architecture-album .spread.pair figure + figure { margin-top: 40px; }
 }
 
 .architecture-album > .photo-masonry { margin-block-end: clamp(32px, 6vw, 76px); }
