@@ -33,7 +33,8 @@ const clamp = (x, minimum, maximum) => Math.min(maximum, Math.max(minimum, x));
 const cross = ([ax, ay, az], [bx, by, bz]) => [ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const length = vector => Math.hypot(...vector);
-const sweepGain = 1.5;
+const motionBoost = 2;
+const sweepGain = 1.5 * motionBoost;
 const maxLinearSpeed = 4.4 * sweepGain;
 const maxAngularSpeed = 3.2 * sweepGain;
 
@@ -65,13 +66,15 @@ function rotate(out, [x, y, z, w]) {
   out[8] = 1 - 2 * (x * x + y * y);
 }
 
-// Two rounded volumes per arm and one at the hub approximate contact with the model.
+// Overlapping spheres cover the beveled arms and the wider junction of the web mesh.
 const contactShape = [
-  [0, 0, 0, .46],
-  ...tetrapodAxes.flatMap(axis => [[.56, .322], [1.14, .283]].map(([offset, radius]) => [
+  [0, 0, 0, .616],
+  ...tetrapodAxes.flatMap(axis => [[.36, .552], [.69, .491], [.97, .437], [1.21, .365]].map(([offset, radius]) => [
     axis[0] * offset, axis[1] * offset, axis[2] * offset, radius,
   ])),
 ];
+const contactRadius = Math.max(...contactShape.map(([x, y, z, radius]) => Math.hypot(x, y, z) + radius));
+const contactTolerance = .003;
 
 function writePose(body, time) {
   const t = body.phase + time * body.sway;
@@ -85,7 +88,7 @@ function writePose(body, time) {
     const [x, y, z] = contactShape[i];
     const offset = i * 3;
     for (let axis = 0; axis < 3; axis++) {
-      probes[offset + axis] = center[axis] + scale * (rotation[axis] * x + rotation[3 + axis] * y + rotation[6 + axis] * z);
+      probes[offset + axis] = scale * (rotation[axis] * x + rotation[3 + axis] * y + rotation[6 + axis] * z);
     }
   }
 }
@@ -98,20 +101,21 @@ function boundSpeed(vector, maximum) {
 }
 
 function applyContact(a, b) {
-  const [dx, dy, dz] = b.center.map((value, i) => value - a.center[i]);
-  if (dx * dx + dy * dy + dz * dz > (1.47 * (a.scale + b.scale)) ** 2) return;
+  const dx = b.center[0] - a.center[0], dy = b.center[1] - a.center[1], dz = b.center[2] - a.center[2];
+  const centerDistanceSquared = dx * dx + dy * dy + dz * dz;
+  if (centerDistanceSquared >= (contactRadius * (a.scale + b.scale)) ** 2) return 0;
 
   // Use the deepest contact so one pair of arms never multiplies the same impulse.
   let depth = 0, first = 0, second = 0, hitX = 0, hitY = 0, hitZ = 0, gap = 1;
   for (let i = 0; i < contactShape.length; i++) {
     for (let j = 0; j < contactShape.length; j++) {
       const ai = i * 3, bj = j * 3;
-      const x = b.probes[bj] - a.probes[ai];
-      const y = b.probes[bj + 1] - a.probes[ai + 1];
-      const z = b.probes[bj + 2] - a.probes[ai + 2];
+      const x = dx + b.probes[bj] - a.probes[ai];
+      const y = dy + b.probes[bj + 1] - a.probes[ai + 1];
+      const z = dz + b.probes[bj + 2] - a.probes[ai + 2];
       const radius = contactShape[i][3] * a.scale + contactShape[j][3] * b.scale;
       const squared = x * x + y * y + z * z;
-      if (squared >= radius * radius || squared < 1e-8) continue;
+      if (squared >= radius * radius) continue;
       const distance = Math.sqrt(squared);
       if (radius - distance <= depth) continue;
       depth = radius - distance;
@@ -119,10 +123,12 @@ function applyContact(a, b) {
       hitX = x; hitY = y; hitZ = z; gap = distance;
     }
   }
-  if (depth === 0) return;
-  const normal = [hitX / gap, hitY / gap, hitZ / gap];
-  const pointA = a.center.map((value, i) => a.probes[first + i] - value);
-  const pointB = b.center.map((value, i) => b.probes[second + i] - value);
+  if (depth === 0) return 0;
+  const centerDistance = Math.sqrt(centerDistanceSquared);
+  const normal = gap > .0001 ? [hitX / gap, hitY / gap, hitZ / gap]
+    : centerDistance > .0001 ? [dx / centerDistance, dy / centerDistance, dz / centerDistance] : [1, 0, 0];
+  const pointA = a.probes.subarray(first, first + 3);
+  const pointB = b.probes.subarray(second, second + 3);
   const spinA = cross(a.angular, pointA);
   const spinB = cross(b.angular, pointB);
   const closing = dot(normal, a.velocity.map((value, i) => value + spinA[i] - b.velocity[i] - spinB[i]));
@@ -130,15 +136,32 @@ function applyContact(a, b) {
   const momentB = cross(pointB, normal);
   const masses = a.inverseMass + b.inverseMass;
   const inertia = dot(momentA, momentA) * a.inverseInertia + dot(momentB, momentB) * b.inverseInertia;
-  const impulse = Math.min(2.60, Math.max(0, 1.23 * closing / (masses + inertia)));
-  const separation = Math.max(0, depth - .016) * .49 / masses;
+  const impulse = Math.max(0, 1.23 * closing / (masses + inertia));
+  const separation = Math.max(0, depth - contactTolerance) * .86 / masses;
   for (let i = 0; i < 3; i++) {
-    a.position[i] -= normal[i] * separation * a.inverseMass;
-    b.position[i] += normal[i] * separation * b.inverseMass;
+    const moveA = normal[i] * separation * a.inverseMass;
+    const moveB = normal[i] * separation * b.inverseMass;
+    a.position[i] -= moveA;
+    b.position[i] += moveB;
+    a.center[i] -= moveA;
+    b.center[i] += moveB;
     a.velocity[i] -= normal[i] * impulse * a.inverseMass;
     b.velocity[i] += normal[i] * impulse * b.inverseMass;
     a.angular[i] -= momentA[i] * impulse * a.inverseInertia;
     b.angular[i] += momentB[i] * impulse * b.inverseInertia;
+  }
+  return depth;
+}
+
+function solveContacts(blocks, passes) {
+  for (let pass = 0; pass < passes; pass++) {
+    let deepest = 0;
+    for (let i = 0; i < blocks.length; i++) {
+      for (let j = i + 1; j < blocks.length; j++) {
+        deepest = Math.max(deepest, applyContact(blocks[i], blocks[j]));
+      }
+    }
+    if (deepest <= contactTolerance * 2) break;
   }
 }
 
@@ -160,11 +183,12 @@ export function createBlockMotion(narrow) {
       inverseMass: 1 / scale ** 3,
       inverseInertia: .78 / scale ** 5,
       phase: i * 2.347,
-      sway: .56 + i % 5 * .085,
+      sway: (.56 + i % 5 * .085) * motionBoost,
     };
   });
   let time = 0;
   for (const block of blocks) writePose(block, time);
+  solveContacts(blocks, 12);
 
   function push(from, to, speed, eyeDepth, eyeHeight, strength = 1) {
     const slopeU = to[0] - from[0], slopeV = to[1] - from[1];
@@ -203,7 +227,7 @@ export function createBlockMotion(narrow) {
   }
 
   function step(dt) {
-    const steps = Math.max(1, Math.ceil(dt / .012));
+    const steps = Math.max(1, Math.ceil(dt / .0045));
     const slice = dt / steps;
     const linearDamping = Math.exp(-slice * 1.12);
     const angularDamping = Math.exp(-slice * 1.38);
@@ -231,7 +255,7 @@ export function createBlockMotion(narrow) {
         ];
         for (let axis = 0; axis < 3; axis++) {
           body.velocity[axis] = (body.velocity[axis] - bounds[axis] * slice * 3.7) * linearDamping
-            + current[axis] * (1 - linearDamping);
+            + current[axis] * (1 - linearDamping) * motionBoost;
           body.position[axis] += body.velocity[axis] * slice;
           body.angular[axis] *= angularDamping;
         }
@@ -246,11 +270,8 @@ export function createBlockMotion(narrow) {
         }
         writePose(body, time);
       }
-      for (let i = 0; i < blocks.length; i++) {
-        for (let j = i + 1; j < blocks.length; j++) applyContact(blocks[i], blocks[j]);
-      }
+      solveContacts(blocks, 5);
     }
-    for (const block of blocks) writePose(block, time);
   }
 
   return { blocks, push, step };

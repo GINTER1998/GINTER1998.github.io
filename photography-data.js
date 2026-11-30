@@ -4,24 +4,15 @@ export const series = [
     "id": "landscapes",
     "title": "Landscapes",
     "cover": "landscape-04",
-    "credit": "Photography by Jialong Xu",
     "spreads": [
       [
-        "dunes"
-      ],
-      [
-        "landscape-01",
-        "landscape-02"
-      ],
-      [
-        "landscape-03"
-      ],
-      [
-        "landscape-06"
-      ],
-      [
         "landscape-04",
-        "landscape-05"
+        "landscape-01",
+        "landscape-05",
+        "dunes",
+        "landscape-03",
+        "landscape-06",
+        "landscape-02"
       ]
     ]
   },
@@ -29,21 +20,14 @@ export const series = [
     "id": "automotive",
     "title": "Automotive",
     "cover": "automotive-01",
-    "credit": "Photography by Jialong Xu",
     "spreads": [
       [
-        "automotive-01"
-      ],
-      [
+        "automotive-01",
+        "automotive-06",
+        "automotive-04",
         "automotive-02",
-        "automotive-04"
-      ],
-      [
-        "automotive-03"
-      ],
-      [
-        "automotive-05",
-        "automotive-06"
+        "automotive-03",
+        "automotive-05"
       ]
     ]
   }

@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#020c16">
+<meta name="description" content="An independent, real-time study of breaking waves seen from underwater. Local experiment for GINTER STUDIO.">
+<title>Below the Break — GINTER STUDIO</title>
+<style>
+@font-face{font-family:Poppins;src:url('assets/poppins-regular.ttf')}*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#020c16;color:#ecf8fd;font-family:Poppins,Arial,sans-serif}canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}header{position:fixed;top:30px;left:36px;right:36px;display:flex;justify-content:space-between;align-items:start;gap:25px;pointer-events:none;text-shadow:0 2px 20px #00111bbb}.brand{font-size:17px;letter-spacing:-.045em;text-decoration:none;color:inherit;pointer-events:auto}.eyebrow{font-size:8px;letter-spacing:.17em;margin:9px 0 0;color:#c5e8f2b3}.instructions{text-align:right;font-size:8px;letter-spacing:.12em;line-height:1.9;color:#d6edf6c9}.caption{position:fixed;bottom:35px;left:36px;pointer-events:none;text-shadow:0 2px 22px #001020b0}.caption h1{font-size:clamp(30px,4vw,56px);font-weight:400;letter-spacing:-.055em;line-height:1.07;margin:0 0 11px}.caption p{margin:0;color:#cee8efb0;font-size:10px;line-height:1.8;letter-spacing:.03em}.toolbar{position:fixed;bottom:36px;right:36px;display:flex;gap:8px}button,select,input{font:inherit}button{background:#00162378;color:#edfaff;border:1px solid #c9edff40;padding:13px 17px;font-size:9px;letter-spacing:.06em;min-height:44px;cursor:pointer;backdrop-filter:blur(14px)}button:hover,button[aria-expanded=true]{background:#6cc8e129}button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #e2f9ff;outline-offset:5px}#panel{position:fixed;bottom:96px;right:36px;width:300px;max-width:calc(100vw - 36px);padding:23px;background:#02111eea;border:1px solid #a5dbf536;backdrop-filter:blur(20px)}[hidden]{display:none!important}#panel h2{font-size:12px;letter-spacing:.08em;font-weight:400;margin:0 0 22px}#panel label{display:grid;grid-template-columns:85px 1fr;align-items:center;gap:15px;margin-top:18px;font-size:10px;color:#b7d9e8}input{width:100%;accent-color:#8ccfe0}select{background:#092230;color:#e5f6fd;border:1px solid #7cb3c24d;padding:8px;font-size:10px}#stats{font-size:9px;color:#809da9;margin:22px 0 0;line-height:1.8}#notice{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#020d18;gap:13px;padding:30px;text-align:center;font-size:11px;line-height:1.8;z-index:4}#notice strong{font-size:27px;font-weight:400;letter-spacing:-.04em}#notice a{color:#c6eaf4}#notice.error{background:#020d18ed}#cursor{position:fixed;width:38px;height:38px;border:1px solid #c2e8f440;border-radius:50%;pointer-events:none;transform:translate(-50%,-50%);display:none;box-shadow:0 0 20px #6edaff0a}body.stirring #cursor{border-color:#d9f5ff8a;width:48px;height:48px}
+@media(max-width:650px){header{top:23px;left:23px;right:23px}.brand{font-size:15px}.eyebrow,.instructions{font-size:7px}.caption{left:23px;bottom:98px}.caption h1{font-size:34px}.caption p{font-size:9px}.toolbar{left:23px;right:23px;bottom:23px;justify-content:end}.toolbar button{font-size:8px;padding:11px 14px}#panel{right:23px;bottom:86px}.instructions{max-width:110px}#cursor{display:none!important}}
+</style>
+</head>
+<body>
+<canvas id="sea" tabindex="0" aria-label="Underwater breaking-wave study. Move the pointer to stir the bubbles, or press and drag to push the water."></canvas>
+<header><div><a class="brand" href="index.html#home">GINTER STUDIO</a><p class="eyebrow">WATER STUDY / 01</p></div><div class="instructions">LOOKING UP FROM BELOW<br>MOVE TO STIR · HOLD TO PUSH</div></header>
+<div class="caption"><h1>Below the break.</h1><p>Light, water, and the air caught between.</p></div>
+<div class="toolbar" role="group" aria-label="Study controls"><button id="pause" aria-pressed="false">PAUSE Ⅱ</button><button id="reset">RESET ↺</button><button id="tune" aria-expanded="false" aria-controls="panel">TUNE +</button></div>
+<section id="panel" hidden aria-label="Water settings"><h2>UNDER THE SURFACE</h2><label>Water motion<input id="motion" type="range" min="0.2" max="1.5" step="0.05" value="0.65"></label><label>Whitewater<input id="foam" type="range" min="0.5" max="1.5" step="0.05" value="1"></label><label>Film grain<input id="grain" type="range" min="0" max="0.1" step="0.005" value="0.025"></label><label>Image detail<select id="quality"><option value="balanced">Balanced</option><option value="high">High</option></select></label><p id="stats" role="status">Preparing the water…</p></section>
+<div id="cursor" aria-hidden="true"></div>
+<div id="notice" role="status"><strong>Below the break.</strong><span>Light is finding its way through the water.</span></div>
+<script id="gpu-source" type="text/wgsl">
+// Original local experiment: advected surface flow, a 3D bubble-density field,
+// and underwater volume integration. This is an artistic approximation,
+// not a full two-phase Navier–Stokes or FLIP fluid solver.
+struct Uniforms {
+  screen: vec4f,    // pixel width / height, simulation time, simulation dt
+  pointer: vec4f,   // pointer UV, UV displacement since previous frame
+  controls: vec4f,  // pointer force, foam density, motion, film grain
+  state: vec4f,    // grid dimension, aspect, seed, ray steps
+  previous: vec4f, // last pointer UV, held, reserved
+}
+@group(0) @binding(0) var<uniform> u: Uniforms;
+@group(0) @binding(1) var<storage,read> flowIn: array<vec4f>;
+@group(0) @binding(2) var<storage,read_write> flowOut: array<vec4f>;
+
+fn hash(p: vec3f) -> f32 {
+  var a=fract(p*0.1031);
+  a+=dot(a,a.yzx+33.33);
+  return fract((a.x+a.y)*a.z);
+}
+// Value noise with analytic derivatives: smooth lighting without finite-
+// difference sampling every ray step, and without faceted billboard sprites.
+fn noiseD(p: vec3f) -> vec4f {
+  let i=floor(p); let f=fract(p); let s=f*f*(3.0-2.0*f); let ds=6.0*f*(1.0-f);
+  let a=hash(i); let b=hash(i+vec3f(1,0,0));
+  let c=hash(i+vec3f(0,1,0)); let d=hash(i+vec3f(1,1,0));
+  let e=hash(i+vec3f(0,0,1)); let f1=hash(i+vec3f(1,0,1));
+  let g=hash(i+vec3f(0,1,1)); let h=hash(i+vec3f(1,1,1));
+  let n=mix(mix(mix(a,b,s.x),mix(c,d,s.x),s.y),mix(mix(e,f1,s.x),mix(g,h,s.x),s.y),s.z);
+  let dx=mix(mix(b-a,d-c,s.y),mix(f1-e,h-g,s.y),s.z)*ds.x;
+  let dy=mix(mix(c-a,d-b,s.x),mix(g-e,h-f1,s.x),s.z)*ds.y;
+  let dz=mix(mix(e-a,f1-b,s.x),mix(g-c,h-d,s.x),s.y)*ds.z;
+  return vec4f(n,dx,dy,dz);
+}
+fn fbm(p: vec3f) -> vec4f {
+  let a=noiseD(p); let b=noiseD(p*2.03+vec3f(17.1,9.2,3.7));
+  let c=noiseD(p*4.13+vec3f(4.7,28.3,11.9));
+  let d=noiseD(p*8.37+vec3f(24.3,5.1,16.4));
+  return vec4f(a.x*0.55+b.x*0.27+c.x*0.13+d.x*0.05,
+    a.yzw*0.55+b.yzw*0.5481+c.yzw*0.5369+d.yzw*0.4185);
+}
+fn cell(p: vec2i) -> vec4f {
+  let n=i32(u.state.x); let q=(p%vec2i(n)+vec2i(n))%vec2i(n);
+  return flowIn[u32(q.y*n+q.x)];
+}
+fn field(uv: vec2f) -> vec4f {
+  let p=fract(uv)*u.state.x-0.5; let i=vec2i(floor(p)); let f=fract(p);
+  return mix(mix(cell(i),cell(i+vec2i(1,0)),f.x),mix(cell(i+vec2i(0,1)),cell(i+vec2i(1,1)),f.x),f.y);
+}
+fn segmentDistance(p:vec2f,a:vec2f,b:vec2f) -> f32 {
+  let v=b-a; let h=clamp(dot(p-a,v)/max(dot(v,v),0.000001),0.0,1.0);
+  return length(p-a-v*h);
+}
+@compute @workgroup_size(8,8)
+fn advance(@builtin(global_invocation_id) id: vec3u) {
+  let n=u32(u.state.x); if(id.x>=n || id.y>=n){return;}
+  let uv=(vec2f(id.xy)+0.5)/f32(n); let dt=u.screen.w;
+  let t=u.screen.z; let old=field(uv);
+  var f=field(uv-old.xy*dt);
+  // Curl of a smooth stream function, used as a bounded background current.
+  let x=uv.x*9.0; let y=uv.y*9.0;
+  let current=vec2f(cos(y*1.17+t*0.14)*sin(x*0.91+t*0.07),-0.78*cos(x*0.91+t*0.07)*sin(y*1.17+t*0.14))*0.028+vec2f(-0.006,0.012);
+  f=vec4f(mix(f.xy,current,1.0-exp(-dt*1.5)),f.z*exp(-dt*0.56),f.w*exp(-dt*0.8));
+  let aspect=vec2f(u.state.y,1.0);
+  let dist=segmentDistance(uv*aspect,u.previous.xy*aspect,u.pointer.xy*aspect);
+  let w=exp(-dist*dist/0.00115)*u.controls.x;
+  let drag=u.pointer.zw/max(dt,0.005);
+  let tangent=vec2f(-(uv.y-u.pointer.y),(uv.x-u.pointer.x)*u.state.y);
+  let push=clamp(drag*0.075,vec2f(-0.35),vec2f(0.35));
+  f=vec4f(clamp(f.xy+(push+tangent*2.0)*w*dt*5.0,vec2f(-0.22),vec2f(0.22)),
+    min(2.0,f.z+w*dt*3.5),min(1.6,f.w+w*dt*3.0));
+  flowOut[id.y*n+id.x]=f;
+}
+struct VertexOut { @builtin(position) position:vec4f }
+@vertex fn vertex(@builtin(vertex_index) i:u32) -> VertexOut {
+  let p=array<vec2f,3>(vec2f(-1,-1),vec2f(3,-1),vec2f(-1,3));
+  return VertexOut(vec4f(p[i],0,1));
+}
+fn bubbleDensity(p:vec3f,flow:vec4f) -> vec4f {
+  let t=u.screen.z; let seed=u.state.z;
+  let ribbon=p.z+p.x*0.48+0.42*sin(p.x*0.51+t*0.06)-t*0.16;
+  let phase=fract((ribbon+6.0)/12.0)*12.0-6.0;
+  // The wave feeds a rolling band of air. Varying its vertical extent makes
+  // hanging underwater lobes, not a flat white texture on the ocean plane.
+  var q=p*1.68+vec3f(seed,0,t*0.17);
+  q.xz+=flow.xy*12.0;
+  q.x+=0.26*sin(p.z*1.2+t*0.22)+0.13*sin(p.y*3.0-t*0.27);
+  q.z+=0.28*sin(p.x*0.85+p.y*1.9+t*0.14);
+  let roller=exp(-phase*phase*0.30);
+  q.y+=0.30*sin(p.z*0.9-t*0.36)+0.17*cos(p.x*0.8+t*0.21)+roller*sin(phase*1.7-t*0.4)*0.4;
+  q.z+=roller*cos(phase*1.7-t*0.4)*0.4;
+  q+=flow.w*vec3f(sin(p.z*3.2+t),cos(p.x*2.7-t*0.5),sin(p.y*4.0+t))*0.45;
+  let n=fbm(q);
+  let raggedPhase=phase+(n.x-0.5)*2.5+(p.y-0.1)*0.22;
+  let front=smoothstep(-0.40,0.50,raggedPhase);
+  let back=1.0-smoothstep(3.7,5.9,raggedPhase);
+  let envelope=min(1.4,front*back+flow.z*0.75);
+  let lower=-1.20+0.34*sin(p.x*0.6+p.z*0.82-t*0.17);
+  let skirt=smoothstep(lower-0.25,lower+0.3,p.y);
+  let ceiling=1.0-smoothstep(0.55,0.9,p.y);
+  let detail=noiseD(q*9.1+vec3f(t*0.05,0,0)).x;
+  let amount=(n.x-0.54+(p.y+0.2)*0.25+(detail-0.5)*0.115+flow.z*0.15)*8.0;
+  let density=max(0.0,amount)*envelope*skirt*ceiling*u.controls.y;
+  // The derivative in y also includes increasing entrained air toward the surface.
+  return vec4f(density,n.y*1.68,n.z*1.68+0.25,n.w*1.68);
+}
+@fragment fn fragment(@builtin(position) pixel:vec4f) -> @location(0) vec4f {
+  let uv=pixel.xy/u.screen.xy; let aspect=u.state.y; let t=u.screen.z;
+  let flow=field(uv);
+  let screen=(uv-0.5)*vec2f(aspect,1.0)*8.6;
+  // Camera is UNDER the wave looking upward. No horizon or exposed sea floor.
+  let ray=normalize(vec3f(0.10,1.0,0.24));
+  let start=vec3f(screen.x,-1.45,screen.y-0.32);
+  let surface=start+ray*((0.70-start.y)/ray.y);
+  let water=fbm(vec3f(surface.x*1.3,t*0.08,surface.z*1.3));
+  let sun=exp(-length((uv-vec2f(0.26,0.14))*vec2f(aspect,1.0))*2.5);
+  var background=mix(vec3f(0.008,0.065,0.14),vec3f(0.12,0.44,0.66),sun*0.82+uv.y*0.05);
+  // Broad, evolving transmission through the surface. Avoid periodic ripple
+  // products: seen from below they read as a dotted screen-space grid.
+  background+=vec3f(0.035,0.072,0.09)*(water.x-0.35);
+  let light=normalize(vec3f(-0.4,0.85,-0.33));
+  let count=u32(u.state.w); let step=2.35/f32(count);
+  let jitter=hash(vec3f(pixel.xy,fract(t)*91.0));
+  var colour=vec3f(0); var transmit=1.0;
+  for(var i=0u;i<56u;i++) {
+    if(i>=count || transmit<0.018){break;}
+    let distance=(f32(i)+jitter)*step;
+    let p=start+ray*distance;
+    let d=bubbleDensity(p,flow);
+    if(d.x>0.015) {
+      let normal=normalize(-d.yzw+vec3f(0.0001));
+      let diffuse=clamp(dot(normal,light)*0.55+0.45,0.0,1.0);
+      // Shadow rays into the bubble volume are essential here: the camera
+      // sees the unlit underside, with sunlight passing around thin rims.
+      let opticalDepth=bubbleDensity(p+light*0.23,flow).x*0.28
+        +bubbleDensity(p+light*0.58,flow).x*0.40
+        +bubbleDensity(p+light*1.04,flow).x*0.48;
+      let sunlight=exp(-opticalDepth*3.0);
+      // A back-lit, submerged bubble cloud: blue absorption through the
+      // thicker lobes, pale cyan at the thin, illuminated edges.
+      let depth=max(0.0,0.80-p.y);
+      let absorption=exp(-depth*vec3f(0.85,0.30,0.10));
+      let rim=pow(1.0-abs(dot(normal,ray)),2.0);
+      let scatter=(sunlight*(0.50+diffuse*0.90+rim*0.42))*absorption;
+      let albedo=vec3f(0.48,0.92,1.22)*scatter+vec3f(0.001,0.012,0.030)*(0.6+diffuse);
+      let alpha=1.0-exp(-d.x*step*4.2);
+      colour+=transmit*alpha*albedo;
+      transmit*=1.0-alpha;
+    }
+  }
+  colour+=transmit*background;
+  // Fine detail belongs to the advected 3D whitewater. The open water has
+  // no ring sprites or periodic light shafts overlaid on the camera view.
+  let vignette=1.0-0.22*dot((uv-0.5)*1.1,(uv-0.5)*1.1);
+  colour*=vignette;
+  colour=colour/(colour+vec3f(0.70));
+  colour=pow(max(colour,vec3f(0)),vec3f(0.4545));
+  let grain=(hash(vec3f(pixel.xy,floor(t*24.0)))-0.5)*u.controls.w;
+  return vec4f(clamp(colour+grain,vec3f(0),vec3f(1)),1);
+}
+</script>
+<script type="module">
+const canvas=document.querySelector('#sea'), notice=document.querySelector('#notice');
+const stats=document.querySelector('#stats'), cursor=document.querySelector('#cursor');
+const pauseButton=document.querySelector('#pause'),resetButton=document.querySelector('#reset');
+const tuneButton=document.querySelector('#tune'),panel=document.querySelector('#panel');
+const motion=document.querySelector('#motion'),foam=document.querySelector('#foam'),grain=document.querySelector('#grain'),quality=document.querySelector('#quality');
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+let paused=reducedMotion.matches,dirty=true,time=0,seed=3.7,frames=0,alive=true;
+let px=.5,py=.5,lastX=.5,lastY=.5,held=false,inside=false,energy=0,lastPointerTime=0;
+let device,context,pipeline,compute,uniform,groups,buffers,index=0,resetPending=false,inFlight=0,stirCount=0;
+const gridSize=192,uniformData=new Float32Array(20);
+function fail(message){alive=false;notice.hidden=false;notice.classList.add('error');notice.replaceChildren();const title=document.createElement('strong');title.textContent='A pause below the surface.';const p=document.createElement('span');p.textContent=message;const link=document.createElement('a');link.href='index.html#home';link.textContent='Return to GINTER STUDIO ↗';notice.append(title,p,link);document.querySelector('.toolbar').hidden=true;}
+function setPaused(value){paused=value;pauseButton.setAttribute('aria-pressed',String(paused));pauseButton.textContent=paused?'PLAY ▷':'PAUSE Ⅱ';dirty=true;}
+setPaused(paused);
+pauseButton.addEventListener('click',()=>setPaused(!paused));
+tuneButton.addEventListener('click',()=>{panel.hidden=!panel.hidden;tuneButton.setAttribute('aria-expanded',String(!panel.hidden));});
+resetButton.addEventListener('click',()=>{time=0;seed=3.7;resetPending=true;dirty=true;energy=0;});
+for(const input of [motion,foam,grain])input.addEventListener('input',()=>{dirty=true;});
+quality.addEventListener('change',()=>{resize();dirty=true;});
+function pointerPosition(e){const r=canvas.getBoundingClientRect();return [(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height];}
+function move(e){if(!e.isPrimary)return;const [x,y]=pointerPosition(e);if(!inside){px=x;py=y;lastX=x;lastY=y;}px=x;py=y;inside=true;lastPointerTime=performance.now();energy=Math.max(energy,held?2.3:.8);cursor.style.left=e.clientX+'px';cursor.style.top=e.clientY+'px';cursor.style.display=e.pointerType==='touch'?'none':'block';canvas.dataset.stirs=String(++stirCount);dirty=true;}
+canvas.addEventListener('pointermove',move);
+canvas.addEventListener('pointerdown',e=>{if(!e.isPrimary||e.button>0)return;held=true;document.body.classList.add('stirring');canvas.setPointerCapture(e.pointerId);move(e);canvas.focus({preventScroll:true});});
+function release(){held=false;document.body.classList.remove('stirring');}
+canvas.addEventListener('pointerup',release);canvas.addEventListener('pointercancel',release);canvas.addEventListener('lostpointercapture',release);
+canvas.addEventListener('pointerleave',()=>{if(!held){inside=false;cursor.style.display='none';energy=0;}});
+addEventListener('blur',()=>{release();energy=0;inside=false;cursor.style.display='none';});
+addEventListener('keydown',e=>{if(e.target.matches('input,select,button,a'))return;if(e.code==='Space'){e.preventDefault();setPaused(!paused);}if(e.code==='Escape'){panel.hidden=true;tuneButton.setAttribute('aria-expanded','false');}if(e.code==='KeyR'){resetButton.click();}});
+function resize(){const high=quality.value==='high';const pixelRatio=Math.min(devicePixelRatio,high?1.5:1);const cap=high?1450:1050;const scale=Math.min(pixelRatio,cap/innerWidth);canvas.width=Math.max(2,Math.round(innerWidth*scale));canvas.height=Math.max(2,Math.round(innerHeight*scale));dirty=true;}
+addEventListener('resize',resize);
+try {
+ if(!navigator.gpu)throw new Error('This live study needs a WebGPU-enabled browser. Please open the local preview in a current version of Chrome, Edge, or Safari with WebGPU support.');
+ const adapter=await navigator.gpu.requestAdapter({powerPreference:'high-performance'});
+ if(!adapter)throw new Error('The browser could not access a WebGPU adapter. Your existing portfolio has not been changed.');
+ device=await adapter.requestDevice();context=canvas.getContext('webgpu');const format=navigator.gpu.getPreferredCanvasFormat();context.configure({device,format,alphaMode:'opaque'});
+ device.lost.then(info=>fail('The graphics session stopped. Reload this experiment to try again. '+info.message));
+ device.addEventListener('uncapturederror',e=>{console.error(e.error);fail('The water could not be rendered: '+e.error.message);});
+ const module=device.createShaderModule({label:'Underwater whitewater',code:document.querySelector('#gpu-source').textContent});
+ const diagnostics=await module.getCompilationInfo();const errors=diagnostics.messages.filter(m=>m.type==='error');
+ if(errors.length)throw new Error(errors.map(e=>'Line '+e.lineNum+': '+e.message).join('\n'));
+ uniform=device.createBuffer({size:80,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
+ buffers=[0,1].map(i=>device.createBuffer({label:'Flow '+i,size:gridSize*gridSize*16,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST}));
+ const layout=device.createBindGroupLayout({entries:[{binding:0,visibility:GPUShaderStage.COMPUTE|GPUShaderStage.FRAGMENT,buffer:{type:'uniform'}},{binding:1,visibility:GPUShaderStage.COMPUTE|GPUShaderStage.FRAGMENT,buffer:{type:'read-only-storage'}},{binding:2,visibility:GPUShaderStage.COMPUTE,buffer:{type:'storage'}}]});
+ const pl=device.createPipelineLayout({bindGroupLayouts:[layout]});
+ [compute,pipeline]=await Promise.all([device.createComputePipelineAsync({label:'Bubble advection',layout:pl,compute:{module,entryPoint:'advance'}}),device.createRenderPipelineAsync({label:'Submerged volume',layout:pl,vertex:{module,entryPoint:'vertex'},fragment:{module,entryPoint:'fragment',targets:[{format}]},primitive:{topology:'triangle-list'}})]);
+ groups=[0,1].map(i=>device.createBindGroup({layout,entries:[{binding:0,resource:{buffer:uniform}},{binding:1,resource:{buffer:buffers[i]}},{binding:2,resource:{buffer:buffers[1-i]}}]}));
+ resize();notice.hidden=true;document.body.dataset.state='ready';
+ let last=performance.now(),fpsStart=last,fpsFrames=0;
+ function frame(now){
+  if(!alive)return;requestAnimationFrame(frame);
+  const realDt=Math.min((now-last)/1000,.04);last=now;if(document.hidden)return;
+  if((paused&&!dirty)||inFlight>=2)return;
+  const dt=paused?0:realDt*Number(motion.value);time+=dt;
+  if(!held&&now-lastPointerTime>90)energy*=Math.exp(-realDt*10);
+  if(resetPending){device.queue.writeBuffer(buffers[0],0,new Float32Array(gridSize*gridSize*4));device.queue.writeBuffer(buffers[1],0,new Float32Array(gridSize*gridSize*4));resetPending=false;}
+  uniformData.set([canvas.width,canvas.height,time,dt,px,py,px-lastX,py-lastY,inside?energy:0,Number(foam.value),Number(motion.value),Number(grain.value),gridSize,innerWidth/innerHeight,seed,quality.value==='high'?48:36,lastX,lastY,held?1:0,0]);
+  device.queue.writeBuffer(uniform,0,uniformData);lastX=px;lastY=py;
+  const encoder=device.createCommandEncoder();
+  if(dt>0){const pass=encoder.beginComputePass();pass.setPipeline(compute);pass.setBindGroup(0,groups[index]);pass.dispatchWorkgroups(gridSize/8,gridSize/8);pass.end();index=1-index;}
+  const pass=encoder.beginRenderPass({colorAttachments:[{view:context.getCurrentTexture().createView(),clearValue:{r:0,g:.02,b:.04,a:1},loadOp:'clear',storeOp:'store'}]});
+  pass.setPipeline(pipeline);pass.setBindGroup(0,groups[index]);pass.draw(3);pass.end();device.queue.submit([encoder.finish()]);
+  inFlight++;device.queue.onSubmittedWorkDone().then(()=>{inFlight--;}).catch(error=>fail(error.message));
+  frames++;fpsFrames++;canvas.dataset.frame=String(frames);canvas.dataset.time=time.toFixed(2);canvas.dataset.interaction=energy.toFixed(2);dirty=false;
+  if(now-fpsStart>1000){stats.textContent=Math.round(fpsFrames*1000/(now-fpsStart))+' FPS · '+canvas.width+' × '+canvas.height+'\n'+(paused?'Still study':'Live water');fpsStart=now;fpsFrames=0;}
+ }
+ requestAnimationFrame(frame);
+} catch(error){console.error(error);fail(error.message||String(error));}
+</script>
+</body></html>
