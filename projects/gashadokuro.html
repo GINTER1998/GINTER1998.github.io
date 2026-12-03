@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#000000">
+  <meta name="description" content="Gashadokuro is a gesture-responsive artwork by Jialong Xu. Guide the skeleton’s hand and make it reach toward you.">
+  <title>Gashadokuro — GINTER STUDIO</title>
+  <link rel="stylesheet" href="../style.css?v=20261022-black">
+  <link rel="stylesheet" href="project.css?v=two-column">
+  <link rel="stylesheet" href="../refinements.css?v=20261128-original-colours">
+  <link rel="stylesheet" href="../site-footer.css">
+  <link rel="stylesheet" href="../site-header.css?v=portfolio-navigation">
+  <link rel="stylesheet" href="../site-scroll.css?v=portfolio-rail">
+  <link rel="stylesheet" href="gashadokuro.css">
+  <script type="module" src="../site-scroll.js?v=portfolio-rail"></script>
+  <script type="module" src="gashadokuro.js"></script>
+</head>
+<body class="project-page gashadokuro-page">
+  <a class="skip" href="#main">Skip to project</a>
+  <header class="site-header">
+    <a class="brand" href="../index.html#home">GINTER STUDIO</a>
+    <nav aria-label="Main navigation">
+      <a href="../photography.html">Photography</a>
+      <a href="../projects.html" aria-current="true">Installation</a>
+      <a href="../contact.html">Contact</a>
+    </nav>
+    <div class="site-header-actions">
+      <div class="socials"><a href="https://www.instagram.com/ginter_studio/" target="_blank" rel="noopener" aria-label="Instagram"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle class="dot" cx="17.5" cy="6.5" r="1"/></svg></a><a href="https://www.linkedin.com/in/ginterxu/" target="_blank" rel="noopener" aria-label="LinkedIn" class="linkedin">in</a></div>
+    </div>
+  </header>
+  <main class="project-main" id="main">
+    <div class="gashadokuro-hero">
+      <div class="project-title">
+        <div class="project-kicker"><span>TouchDesigner · Interactive installation</span></div>
+        <h1>GASHADOKURO</h1>
+      </div>
+      <figure class="project-cover">
+        <div class="gashadokuro-stage" id="skeleton-stage" role="group" aria-label="Interactive skeleton" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Space Enter" data-state="loading">
+          <img src="../assets/gashadokuro/touchdesigner.webp" alt="A giant skeleton rendered in the muted tones and sharp outlines of a woodblock print." width="1920" height="1080" fetchpriority="high">
+          <canvas aria-hidden="true"></canvas>
+        </div>
+        <figcaption class="gashadokuro-status" role="status"></figcaption>
+      </figure>
+    </div>
+    <article class="project-story" aria-labelledby="gashadokuro-notes">
+      <div>
+        <h2 id="gashadokuro-notes">Making Gashadokuro</h2>
+        <p class="project-section-label">Jialong Xu</p>
+      </div>
+      <div class="project-copy">
+        <p class="lead"><q>I wanted to bring the giant skeleton from a traditional Japanese woodblock print into the room. A projector can make it look as big as the giant in the print. With hand tracking, viewers can control Gashadokuro by moving one hand.</q></p>
+
+        <h3>Working from the woodblock print</h3>
+        <p>I used a mind map to consider different ways of depicting the skeleton. I settled on a simple woodblock style.</p>
+        <p>My reference was Utagawa Kuniyoshi’s color woodblock triptych <em>Princess Takiyasha Calling up a Monstrous Skeleton Specter at the Old Palace in Soma</em> (c. 1845–46). Kuniyoshi combined several skeletons from the story into one giant. Its skull and ribs dominate the right-hand panels, and the smaller figures show how big it is. In my version, the skeleton stands alone. The person in front of the projection takes the place of those smaller figures. <a class="project-inline-link" href="https://www.fujibi.or.jp/en/collection/artwork/09164/" target="_blank" rel="noopener">Tokyo Fuji Art Museum collection</a></p>
+        <p>I worked out the pose and drew the first sketch in Procreate. I then generated a more detailed image with AI and used it as a reference for the bones.</p>
+        <figure class="gashadokuro-reference">
+          <img src="../assets/gashadokuro/skeleton-reference.webp" alt="Bone detail study of a crouching skeleton reaching forward." width="1536" height="1024" loading="lazy" decoding="async">
+          <figcaption>AI-generated reference for bone details</figcaption>
+        </figure>
+        <p>When I turned the sketch into a 3D model, I raised the skull, lengthened the lower jaw, and extended the fingers closest to the viewer. That made it easier to see the skull and the reaching hand in the same silhouette. In TouchDesigner, I wrote a shader that groups brightness into five bands and darkens edges. I could switch it on and off without changing the pose or lighting to see how it affected the outline of the moving hand. The film photograph below shows one pose from the projection.</p>
+
+        <h3>Getting the hand to close</h3>
+        <p>In an early rig, blended weights made the bone surfaces bend when the joints turned. In Blender, I split the model into rigid mesh pieces and bound each one to a single bone. The pieces kept their shape as the skull turned, the jaw opened, and the fingers curled.</p>
+        <p>When the hand closed all the way, the little finger passed through the one next to it. I moved its hinge pivots and changed the plane it bent in while keeping the finger segments the same length. After the change, I ran a mesh check on 41 grip poses and found no intersections between fingers.</p>
+
+        <h3>Mapping a hand to the figure</h3>
+        <p>A camera tracks the position and orientation of one hand and how its fingers bend. I used the palm’s apparent size to tell when the hand moved closer to the camera. I measured finger curl from the joint angles. That gave the rig separate signals for reaching toward the camera and closing a fist.</p>
+        <p>In TouchDesigner, I made the reach start at the shoulder. The collarbone and shoulder blade move first. The arm solver then positions the elbow and wrist to reach the target. A small change in the direction of the viewer’s hand can send the skeleton’s whole arm across the projection.</p>
+        <p>When the tracker briefly lost the hand, the skeleton could snap back halfway through a reach. I set it to hold the last tracked pose through a brief dropout and ease back to idle if the hand was gone for longer. I tested both cases in TouchDesigner with a scripted sequence of 1,222 frames.</p>
+
+        <h3>What changed in the translation</h3>
+        <p>I kept the sketch, model revisions, and motion checks as a record of how I made the piece (Candy &amp; Edmonds, 2018). Gaver and Bowers (2012) use annotations to point out details of a design. The illustration here shows the bone details I used as a reference, and the film photograph shows how the figure looked as a projection.</p>
+        <p>Rafael Lozano-Hemmer (2001) drew on a seventeenth-century engraving for <em>Body Movies</em>, where people’s shadows reveal portraits projected onto a building. In <em>HandAvatar</em>, Jiang et al. (2023) map hand joints to a character the user embodies. In <em>Gashadokuro</em>, I used hand tracking to let viewers control the figure on the wall in front of them.</p>
+        <p>Kuniyoshi shows the giant’s size by placing it next to smaller figures. In the installation, I can suggest that size through the distance and timing of the reach.</p>
+        <p>For <em>Cymbalism</em>, Trolland et al. (2025) started with visuals that responded to movement and used them to guide the sound design. I’d like to start with the skeleton’s movements, too. A sound could build as the arm extends and change when the fingers close. I want to see whether hearing those movements makes the projected figure feel more present in the room.</p>
+
+        <h3>References</h3>
+        <p>Candy, L., &amp; Edmonds, E. (2018). Practice-based research in the creative arts: Foundations and futures from the front line. <em>Leonardo, 51</em>(1), 63–69. <a class="project-inline-link" href="https://lindacandy.com/wp-content/uploads/2018/02/018-LEON_a_01471-Candy-web.pdf" target="_blank" rel="noopener">Read the paper</a></p>
+        <p>Gaver, B., &amp; Bowers, J. (2012). Annotated portfolios. <em>Interactions, 19</em>(4), 40–49. <a class="project-inline-link" href="https://researchportal.northumbria.ac.uk/en/publications/annotated-portfolios/" target="_blank" rel="noopener">Publication record</a></p>
+        <p>Jiang, Y., Li, Z., He, M., Lindlbauer, D., &amp; Yan, Y. (2023). HandAvatar: Embodying non-humanoid virtual avatars through hands. <em>Proceedings of CHI ’23</em>, Article 309. <a class="project-inline-link" href="https://augmented-perception.org/publications/2023-handavatar.html" target="_blank" rel="noopener">Read the paper</a></p>
+        <p>Lozano-Hemmer, R. (2001). <em>Body movies: Relational architecture 6</em> [Interactive installation]. <a class="project-inline-link" href="https://www.lozano-hemmer.com/artworks/body_movies.php" target="_blank" rel="noopener">Artist’s project page</a></p>
+        <p>Trolland, S., Ilsar, A., &amp; McCormack, J. (2025). Visually-led design for gestural audiovisual instruments. In D. Cavdir &amp; F. Berthaut (Eds.), <em>Proceedings of the International Conference on New Interfaces for Musical Expression</em> (pp. 328–336). <a class="project-inline-link" href="https://nime.org/proc/nime2025_45/" target="_blank" rel="noopener">Read the paper</a></p>
+      </div>
+    </article>
+    <figure class="gashadokuro-projection">
+      <img src="../assets/gashadokuro/projection-on-film.webp" alt="Gashadokuro projected in a dark room, with its jaw open and one hand reaching forward." width="2200" height="1458" loading="lazy" decoding="async">
+      <figcaption>Gashadokuro projection, photographed on film</figcaption>
+    </figure>
+  </main>
+  <footer class="site-footer">
+    <a href="../index.html">GINTER STUDIO</a>
+    <a href="../projects.html">Back to Installation</a>
+  </footer>
+</body>
+</html>
