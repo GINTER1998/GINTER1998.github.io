@@ -1,16 +1,19 @@
-// The homepage presents one fixed sand landscape. Pause it while offscreen.
-const hero = document.querySelector('#home');
+// Pause the sand renderer while its host is offscreen.
 const frame = document.querySelector('#sand-scene');
-let inView = true;
+const scene = frame?.closest('[data-scene="sand"]');
+let inView = false;
 
 function syncVisibility() {
   if (!frame) return;
   const visible = inView && !document.hidden;
   frame.dataset.active = String(visible);
+  if (visible && frame.dataset.src && !frame.hasAttribute('src')) frame.src = frame.dataset.src;
   frame.contentWindow?.postMessage({ type: 'ginter-sand-visibility', visible }, location.origin);
 }
 
-if (hero && frame) {
+if (scene) {
+  const continuing = scene.classList.contains('dune-spread');
+  const threshold = continuing ? 0 : .12;
   frame.addEventListener('load', syncVisibility);
   window.addEventListener('message', event => {
     if (event.origin !== location.origin || event.source !== frame.contentWindow) return;
@@ -21,9 +24,9 @@ if (hero && frame) {
     }
   });
   new IntersectionObserver(entries => {
-    inView = entries[0].isIntersecting && entries[0].intersectionRatio > .12;
+    inView = entries[0].isIntersecting && (threshold === 0 || entries[0].intersectionRatio > threshold);
     syncVisibility();
-  }, { threshold: [0, .12] }).observe(hero);
+  }, { threshold: threshold ? [0, threshold] : 0 }).observe(continuing ? frame : scene);
   document.addEventListener('visibilitychange', syncVisibility);
   syncVisibility();
 }

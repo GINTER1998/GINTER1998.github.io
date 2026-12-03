@@ -6,5 +6,4 @@ export const works = [
  {id:'deep-sea',category:'installation',title:'DEEP SEA.',label:'IMMERSIVE MEDIA',note:'Apple Vision Pro · Documentation',image:'assets/deep-sea-documentation.jpg',alt:'A participant using a headset during a DEEP SEA demonstration',href:'projects/deep-sea.html',action:'VIEW DOCUMENTATION'},
  {id:'plp',category:'installation',title:'P.L.P.',image:'assets/projects/plp.jpg',alt:'Teal lines rise from a dark field in Points, Lines and Planes',href:'projects/plp.html'},
  {id:'music-collaboration',category:'installation',title:'MUSIC COLLABORATION',image:'assets/projects/music-collaboration.jpg',alt:'Guitarist silhouetted against violet waves of projected light',href:'projects/music-collaboration.html'},
- {id:'project-wave',category:'installation',title:'PROJECT WAVE',label:'TouchDesigner',href:'projects/project-wave.html'},
 ];

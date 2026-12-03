@@ -1,4 +1,4 @@
-import * as THREE from '../vendor/three.module.js?v=portfolio-20261130';
+import * as THREE from '../vendor/three.module.js';
 
 // Original procedural scene. No third-party scene models or imagery.
 const holder = document.querySelector('#world');

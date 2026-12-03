@@ -89,8 +89,8 @@ fn underwaterVolume(uv: vec2f) -> vec3f {
   let glow = pow(sunAxis, mix(7.0, 15.0, night)) * (0.17 + shaft * 0.83) * exp(-depth * mix(0.17, 0.38, night));
   let nightTransmission = night * exp(-depth * 0.22);
   let nightShaft = pow(sunAxis, 5.8) * pow(shaft, 1.35) * smoothstep(-0.16, 0.43, ray.y);
-  let nearWater = vec3f(0.022, 0.218, 0.261) * waterGrade;
-  let deepWater = vec3f(0.009, 0.080, 0.108) * waterGrade;
+  let nearWater = mix(vec3f(0.046, 0.306, 0.388), vec3f(0.005, 0.036, 0.047), night);
+  let deepWater = mix(vec3f(0.019, 0.138, 0.207), vec3f(0.002, 0.013, 0.019), night);
   let density = exp(-(depth + (1.0 - up) * 4.2) * 0.11);
   let shallowScatter = vec3f(0.015, 0.106, 0.138) * waterGrade * exp(-depth * 0.58);
   var col = mix(deepWater, nearWater, density * (0.29 + up * 0.71)) + shallowScatter;
@@ -132,8 +132,13 @@ fn underwaterVolume(uv: vec2f) -> vec3f {
     col = mix(col, surface, visibility);
   }
 
+  let lensDistance = length((uv - vec2f(0.50, 0.38)) * vec2f(1.48, 1.03));
+  let vignette = 1.0 - smoothstep(0.16, 0.97, lensDistance) * mix(0.46, 0.23, night);
+  col += vec3f(0.019, 0.081, 0.113) * vignette * (1.0 - night) * exp(-depth * 0.13);
+  col *= vignette;
+
   let deepening = smoothstep(0.58, 0.99, U.dive.x);
-  col *= exp(-deepening * 2.40);
+  col *= exp(-deepening * mix(2.03, 2.40, night));
   return col;
 }
 

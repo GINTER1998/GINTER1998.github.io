@@ -17,6 +17,8 @@ const albums = gallery.querySelectorAll('[data-dive-album]');
 const header = document.querySelector('.dive-header');
 const soundToggle = document.querySelector('#dive-sound');
 const nightToggle = document.querySelector('#dive-night');
+const footerToggle = document.querySelector('#dive-footer-switch');
+const footerToggleLabel = footerToggle.querySelector('span');
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 const AudioEngine = window.AudioContext || window.webkitAudioContext;
 const transitionDuration = 1550;
@@ -28,6 +30,7 @@ let sentProgress = -1;
 let sentLighting;
 let night = Number(startsAtNight);
 let lightingTransition;
+let returnFrom = null;
 let sound;
 let audible = false;
 let wantsSound = false;
@@ -67,7 +70,7 @@ function startOcean() {
   ocean.title = 'Ocean scene';
   ocean.tabIndex = -1;
   ocean.setAttribute('aria-hidden', 'true');
-  ocean.src = `ocean.html?embed=1&presentation=dive&dive=${startsAtNight ? 'night' : 'day'}&v=dive-refraction`;
+  ocean.src = `ocean.html?embed=1&presentation=dive&dive=${startsAtNight ? 'night' : 'day'}&v=dive-vignette`;
   liveLayer.append(ocean);
 }
 
@@ -134,6 +137,11 @@ function paint(now = performance.now()) {
   const headingOpacity = 1 - ramp(.015, .23, progress);
   cover.style.opacity = headingOpacity;
   cover.inert = headingOpacity < .45;
+  if (returnFrom !== null && window.scrollY <= 0) {
+    returnFrom = null;
+    toggleDiveMode({ atSurface: true });
+    surfaceTitle.focus({ preventScroll: true });
+  }
   syncOcean(progress);
   const depth = ramp(.25, .65, progress);
   if (sound && Math.abs(depth - lastDepth) > .007) {
@@ -220,25 +228,41 @@ function displayDiveMode(enabled) {
   const title = enabled ? 'Night Dive' : 'Underwater';
   nightToggle.setAttribute('aria-pressed', String(enabled));
   nightToggle.title = enabled ? 'Switch to daylight' : 'Switch to night dive';
+  footerToggleLabel.textContent = enabled ? 'Ready For Day Dive?' : 'Ready For Night Dive?';
   surfaceTitle.setAttribute('aria-label', title);
   document.title = `${title} | GINTER STUDIO`;
   for (const album of albums) album.hidden = album.dataset.diveAlbum !== mode;
 }
-displayDiveMode(startsAtNight);
-paintTitle(night);
-stage.style.setProperty('--dive-night', night);
-nightToggle.addEventListener('click', () => {
+function toggleDiveMode({ atSurface = false } = {}) {
   const enabled = nightToggle.getAttribute('aria-pressed') !== 'true';
   displayDiveMode(enabled);
   const url = new URL(location.href);
   if (enabled) url.searchParams.set('dive', 'night');
   else url.searchParams.delete('dive');
+  if (atSurface) url.hash = '';
   history.replaceState(history.state, '', url);
   lightingTransition = {
     from: night, to: Number(enabled), start: performance.timeOrigin + performance.now(), duration: transitionDuration,
   };
   if (audible) sound.shiftTime(enabled, transitionDuration / 1000);
   requestPaint();
+}
+displayDiveMode(startsAtNight);
+paintTitle(night);
+stage.style.setProperty('--dive-night', night);
+nightToggle.addEventListener('click', () => {
+  returnFrom = null;
+  toggleDiveMode();
+});
+footerToggle.hidden = false;
+footerToggle.addEventListener('click', () => {
+  returnFrom = window.scrollY;
+  window.scrollTo({ top: 0, behavior: motion.matches ? 'instant' : 'smooth' });
+  requestPaint();
+});
+document.addEventListener('scrollend', () => {
+  // Browsers can deliver the previous scroll's end before the return starts.
+  if (window.scrollY > 0 && window.scrollY !== returnFrom) returnFrom = null;
 });
 body.classList.add('dive-enhanced', 'dive-ready');
 updateMotion();

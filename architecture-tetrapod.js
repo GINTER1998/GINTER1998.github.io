@@ -1,8 +1,6 @@
 import { loadTetrapodMesh, tetrapodAxes, tetrapodDistanceSize } from './tetrapod-geometry.js?v=hd';
-import { blockCapacity, createBlockMotion, tetrapodMaterials } from './tetrapod-motion.js?v=portfolio-20261130';
+import { blockCapacity, createBlockMotion, tetrapodMaterials } from './tetrapod-motion.js?v=double-sweeps';
 
-const surface = document.querySelector('.architecture-surface');
-const canvas = surface.querySelector('canvas');
 const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
 const reflectionSlots = 4;
 
@@ -10,7 +8,7 @@ const vertex = `#version 300 es
 layout(location=0) in vec3 position;
 layout(location=1) in vec3 normal;
 layout(location=2) in mat4 instance;
-layout(location=6) in vec2 instanceMaterial;
+layout(location=6) in vec3 instanceMaterial;
 uniform mat4 view;
 uniform mat4 lightView;
 uniform vec3 cameraPosition;
@@ -27,7 +25,7 @@ out vec3 localNormal;
 out vec3 worldNormal;
 out vec4 shadowPosition;
 out vec3 neighboringReflection;
-flat out vec2 blockInfo;
+flat out vec3 blockInfo;
 flat out mat3 worldFromLocal;
 float reflectedArm(vec3 receiver, vec3 center, vec3 tip, vec3 ray, float scale) {
   vec3 root = mix(center, tip, 0.27);
@@ -140,11 +138,13 @@ in vec3 localNormal;
 in vec3 worldNormal;
 in vec4 shadowPosition;
 in vec3 neighboringReflection;
-flat in vec2 blockInfo;
+flat in vec3 blockInfo;
 flat in mat3 worldFromLocal;
 uniform sampler2D concreteMap;
 uniform sampler2D sceneBehind;
 uniform sampler3D solid;
+uniform vec3 solidTiles;
+uniform float solidTileSize;
 uniform highp sampler2DShadow shadowMap;
 uniform highp sampler2DShadow sceneDepth;
 uniform vec3 lightDirection, cameraPosition;
@@ -152,6 +152,7 @@ uniform mat4 view;
 uniform vec2 viewport;
 uniform float inkTime;
 uniform float rearLightPower;
+uniform bool polishedGlass;
 uniform highp int materialPass;
 out vec4 color;
 ${backdropColor}
@@ -210,7 +211,13 @@ float vignette(vec2 uv) {
 
 // Signed distances baked from the same mesh that supplies the visible front faces.
 float solidDistance(vec3 point) {
-  return (texture(solid, point / 3.3 + 0.5).r - 0.5) * 0.48;
+  vec3 uv = point / 3.3 + 0.5;
+  if (solidTiles.x > 1.0) {
+    vec3 tile = vec3(mod(blockInfo.z, solidTiles.x), floor(blockInfo.z / solidTiles.x), 0.0);
+    float inset = 0.5 / solidTileSize;
+    uv = (tile + clamp(uv, inset, 1.0 - inset)) / solidTiles;
+  }
+  return (texture(solid, uv).r - 0.5) * 0.48;
 }
 vec3 surfaceNormal(vec3 point, float spacing) {
   vec2 epsilon = vec2(spacing, 0.0);
@@ -359,18 +366,40 @@ vec4 glassTap(vec2 point, float depth) {
   float weight = smoothstep(0.985, 1.0, coverage);
   return vec4(texture(sceneBehind, point).rgb, 1.0) * weight;
 }
-vec4 filteredGlassColor(vec2 point, vec2 spread, float depth) {
+vec4 sampleGlassColor(vec2 point, vec2 spread, float depth) {
+  if (polishedGlass) return glassTap(point, depth);
   vec2 a = vec2(0.92, 0.38) * spread;
   vec2 b = vec2(-0.38, 0.92) * spread;
   return glassTap(point, depth) * 0.40
     + (glassTap(point + a, depth) + glassTap(point - a, depth)
       + glassTap(point + b, depth) + glassTap(point - b, depth)) * 0.15;
 }
+float reflectedStrip(vec3 ray, vec3 direction, vec2 halfSpan) {
+  vec3 horizontal = normalize(cross(vec3(0.0, 1.0, 0.0), direction));
+  vec3 vertical = cross(direction, horizontal);
+  float front = dot(ray, direction);
+  vec2 p = vec2(dot(ray, horizontal), dot(ray, vertical)) / max(0.15, front);
+  vec2 edge = clamp(fwidth(p) * 0.65, vec2(0.007), vec2(0.034));
+  vec2 pane = 1.0 - smoothstep(halfSpan - edge, halfSpan + edge, abs(p));
+  return pane.x * pane.y * smoothstep(0.15, 0.5, front);
+}
+
+vec3 polishedReflection(vec3 ray, float rearGlint) {
+  vec3 right = normalize(cross(lightDirection, vec3(0.0, 1.0, 0.0)));
+  vec3 tallStrip = normalize(-lightDirection + 0.54 * right + vec3(0.0, 0.31, 0.0));
+  vec3 upperStrip = normalize(-0.62 * lightDirection - 0.58 * right + vec3(0.0, 0.73, 0.0));
+  float key = reflectedStrip(ray, tallStrip, vec2(0.14, 0.50));
+  float rim = reflectedStrip(ray, upperStrip, vec2(0.43, 0.073));
+  vec3 reflected = rearTint * rearGlint * (0.56 + 0.48 * rearGlint);
+  reflected += vec3(0.94, 0.97, 1.0) * 1.12 * key + vec3(0.80, 0.91, 0.98) * 0.78 * rim;
+  return reflected * rearLightPower + neighboringReflection * 0.64;
+}
+
 vec3 clearGlass(float scale, vec3 toEye) {
-  // A smoothed entrance normal drives a continuous lens. Following individual exit
-  // surfaces makes the sampled image jump where the arms overlap behind a pixel.
-  vec3 smoothedNormal = surfaceNormal(local, 0.125);
-  vec3 normal = normalize(worldFromLocal * mix(normalize(localNormal), smoothedNormal, 0.62));
+  // Keep the lens continuous where the arms overlap behind a pixel.
+  vec3 smoothedNormal = surfaceNormal(local, polishedGlass ? 0.098 : 0.125);
+  vec3 entrance = mix(normalize(localNormal), smoothedNormal, polishedGlass ? 0.34 : 0.62);
+  vec3 normal = normalize(worldFromLocal * entrance);
   float facing = clamp(dot(normal, toEye), 0.0, 1.0);
   float grazing = 1.0 - facing;
   float bevel = smoothstep(0.18, 0.87, grazing);
@@ -389,14 +418,14 @@ vec3 clearGlass(float scale, vec3 toEye) {
   vec2 footprint = fwidth(lens) * viewport;
   vec2 spread = clamp(0.65 + footprint * 0.34, 0.85, 3.0) / viewport;
   float glassDepth = min(gl_FragCoord.z + 0.00065, 0.9999);
-  vec4 center = filteredGlassColor(lens, spread, glassDepth);
+  vec4 center = sampleGlassColor(lens, spread, glassDepth);
   vec3 behind = center.rgb;
   vec2 target = lens;
   float throughBlock = center.a * (1.0 - texture(sceneDepth, vec3(lens, 0.9999)));
   if (center.a < 0.999) {
     // Fill rejected taps with a shorter valid ray.
     vec2 middle = clamp(uv + displacement * 0.48, 0.0, 1.0);
-    vec4 shorter = filteredGlassColor(middle, spread, glassDepth);
+    vec4 shorter = sampleGlassColor(middle, spread, glassDepth);
     vec4 straight = glassTap(uv, glassDepth);
     vec3 fallback = straight.rgb + exposedBackdrop(uv, rearLightPower) * (1.0 - straight.a);
     fallback = shorter.rgb + fallback * (1.0 - shorter.a);
@@ -406,10 +435,10 @@ vec3 clearGlass(float scale, vec3 toEye) {
     throughBlock = mix(middleGeometry, throughBlock, center.a);
   }
   float colorDetail = 1.0 - smoothstep(2.8, 7.0, max(footprint.x, footprint.y));
-  if (center.a > 0.96 && colorDetail > 0.0) {
+  if (!polishedGlass && center.a > 0.96 && colorDetail > 0.0) {
     // Split colors only when all three rays are clear.
-    vec4 red = filteredGlassColor(lens - dispersion, spread, glassDepth);
-    vec4 blue = filteredGlassColor(lens + dispersion, spread, glassDepth);
+    vec4 red = sampleGlassColor(lens - dispersion, spread, glassDepth);
+    vec4 blue = sampleGlassColor(lens + dispersion, spread, glassDepth);
     float clearPath = min(center.a, min(red.a, blue.a));
     float fringe = smoothstep(0.96, 1.0, clearPath) * colorDetail;
     behind = mix(behind, vec3(red.r, center.g, blue.b), 0.84 * fringe);
@@ -420,10 +449,15 @@ vec3 clearGlass(float scale, vec3 toEye) {
   float bounce = rearLightPower * rearLightPower;
   float throughLight = (0.0070 * pow(backlight, 2.0) + 0.016 * pow(backlight, 4.0) * bevel) * rearLightPower
     + 0.0014 * bounce;
+  if (polishedGlass) throughLight *= 0.30;
   vec3 transmitted = (background * (1.31 + 0.32 * throughBlock) + vec3(throughLight)) * transmission;
 
   vec3 reflectionRay = reflect(-toEye, normal);
   float rearGlint = rearPanel(world, reflectionRay);
+  if (polishedGlass) {
+    float fresnel = 0.075 + 0.86 * pow(grazing, 4.8);
+    return mix(transmitted, polishedReflection(reflectionRay, rearGlint), fresnel);
+  }
   float sideGlint = pow(max(0.0, dot(reflectionRay, rightFillDirection())), 12.0);
   float rearReflection = rearGlint * (0.32 + 0.28 * rearGlint) + 0.085 * bevel * rearDiffuse(normal);
   vec3 reflected = vec3(rearReflection * rearLightPower + (sideGlint * 0.065 + 0.010 * bevel) * bounce)
@@ -505,13 +539,22 @@ function program(gl, sourceVertex, sourceFragment) {
   return result;
 }
 
-const instanceFloats = 18;
+const instanceFloats = 19;
 const frameInterval = 1000 / 120;
 const reflectionColors = [
   [0.14, 0.13, 0.12],
   [0.040, 0.34, 0.33],
   [0.17, 0.18, 0.20],
 ];
+
+const instanceStride = instanceFloats * Float32Array.BYTES_PER_ELEMENT;
+
+function instanceAttributes(gl, byteOffset = 0) {
+  for (let column = 0; column < 4; column++) {
+    gl.vertexAttribPointer(2 + column, 4, gl.FLOAT, false, instanceStride, byteOffset + column * 16);
+  }
+  gl.vertexAttribPointer(6, 3, gl.FLOAT, false, instanceStride, byteOffset + 64);
+}
 
 function materialGroups(gl, { vertices, indices }) {
   const verticesBuffer = gl.createBuffer();
@@ -520,7 +563,6 @@ function materialGroups(gl, { vertices, indices }) {
   const indexBuffer = gl.createBuffer();
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indexBuffer);
   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
-  const stride = instanceFloats * Float32Array.BYTES_PER_ELEMENT;
   const groups = Object.values(tetrapodMaterials).map(material => {
     const vao = gl.createVertexArray();
     gl.bindVertexArray(vao);
@@ -533,15 +575,11 @@ function materialGroups(gl, { vertices, indices }) {
     const modelBuffer = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, modelBuffer);
     gl.bufferData(gl.ARRAY_BUFFER, instances.byteLength, gl.DYNAMIC_DRAW);
-    for (let column = 0; column < 4; column++) {
-      const attribute = 2 + column;
+    for (let attribute = 2; attribute <= 6; attribute++) {
       gl.enableVertexAttribArray(attribute);
-      gl.vertexAttribPointer(attribute, 4, gl.FLOAT, false, stride, column * 16);
       gl.vertexAttribDivisor(attribute, 1);
     }
-    gl.enableVertexAttribArray(6);
-    gl.vertexAttribPointer(6, 2, gl.FLOAT, false, stride, 64);
-    gl.vertexAttribDivisor(6, 1);
+    instanceAttributes(gl);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indexBuffer);
     return { material, vao, modelBuffer, instances, count: 0 };
   });
@@ -596,16 +634,21 @@ async function loadConcreteTexture(gl) {
   return texture;
 }
 
-async function loadTetrapodDistance(gl) {
+async function loadTetrapodDistance() {
   const size = tetrapodDistanceSize;
   const url = new URL(`assets/architecture/tetrapod-distance-${size}.bin`, import.meta.url);
   const response = await fetch(url);
   if (!response.ok) throw new Error('The Tetrapod distance field could not be loaded.');
   const distances = new Uint8Array(await response.arrayBuffer());
-  if (distances.length !== size ** 3) throw new Error('Unexpected Tetrapod distance field size.');
+  return { distances, size, tiles: [1, 1, 1] };
+}
+
+function distanceTexture(gl, { distances, size, tiles }) {
+  const [width, height, depth] = tiles.map(count => count * size);
+  if (distances.length !== width * height * depth) throw new Error('Unexpected model distance field size.');
   const texture = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_3D, texture);
-  gl.texImage3D(gl.TEXTURE_3D, 0, gl.R8, size, size, size, 0, gl.RED, gl.UNSIGNED_BYTE, distances);
+  gl.texImage3D(gl.TEXTURE_3D, 0, gl.R8, width, height, depth, 0, gl.RED, gl.UNSIGNED_BYTE, distances);
   gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   for (const axis of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) {
@@ -644,16 +687,13 @@ function sizeDepthTarget(gl, target, width, height) {
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 }
 
-async function startScene(gl) {
-  const [mesh, concrete, solid] = await Promise.all([
-    loadTetrapodMesh(), loadConcreteTexture(gl), loadTetrapodDistance(gl),
-  ]);
+function createSolidModelPainter(gl, mesh, concrete, field, polishedGlass) {
+  const solid = distanceTexture(gl, field);
   const main = program(gl, vertex, fragment);
-  const backdrop = program(gl, backdropVertex, backdropFragment);
   const depthProgram = program(gl, depthVertex, depthFragment);
   const uniforms = Object.fromEntries([
     'view', 'lightView', 'shadowMap', 'lightDirection', 'cameraPosition', 'viewport', 'rearLightPower',
-    'concreteMap', 'solid', 'sceneBehind', 'sceneDepth', 'inkTime', 'materialPass',
+    'concreteMap', 'solid', 'solidTiles', 'solidTileSize', 'sceneBehind', 'sceneDepth', 'inkTime', 'materialPass', 'polishedGlass',
     'reflectorCenters', 'reflectorArms', 'reflectorColors', 'closestReflectors', 'reflectorWeights',
   ].map(name => [name, gl.getUniformLocation(main, name)]));
   const reflectorCenters = new Float32Array(blockCapacity * 4);
@@ -670,10 +710,6 @@ async function startScene(gl) {
   const sceneDepthTarget = depthTarget(gl, gl.TEXTURE4);
   sizeDepthTarget(gl, shadowTarget, shadowSize, shadowSize);
   const depthView = gl.getUniformLocation(depthProgram, 'depthView');
-  const backdropLight = gl.getUniformLocation(backdrop, 'rearLightPower');
-  gl.enable(gl.DEPTH_TEST);
-  gl.enable(gl.CULL_FACE);
-  gl.clearColor(0, 0, 0, 1);
   gl.useProgram(main);
   gl.uniform3fv(uniforms.lightDirection, lightDirection);
   gl.uniformMatrix4fv(uniforms.lightView, false, shadowView);
@@ -681,27 +717,160 @@ async function startScene(gl) {
   gl.uniform1i(uniforms.concreteMap, 1);
   gl.uniform1i(uniforms.sceneBehind, 2);
   gl.uniform1i(uniforms.solid, 3);
+  gl.uniform3fv(uniforms.solidTiles, field.tiles);
+  gl.uniform1f(uniforms.solidTileSize, field.size);
   gl.uniform1i(uniforms.sceneDepth, 4);
+  gl.uniform1i(uniforms.polishedGlass, polishedGlass ? 1 : 0);
   gl.activeTexture(gl.TEXTURE1);
   gl.bindTexture(gl.TEXTURE_2D, concrete);
   gl.activeTexture(gl.TEXTURE3);
   gl.bindTexture(gl.TEXTURE_3D, solid);
   gl.activeTexture(gl.TEXTURE2);
   const sceneBehind = gl.createTexture();
-  const maxBufferSize = Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE), gl.getParameter(gl.MAX_RENDERBUFFER_SIZE));
   gl.bindTexture(gl.TEXTURE_2D, sceneBehind);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 
+  function drawGroup(group) {
+    gl.bindVertexArray(group.vao);
+    if (!mesh.ranges) {
+      gl.drawElementsInstanced(gl.TRIANGLES, mesh.indices.length, gl.UNSIGNED_SHORT, 0, group.count);
+      return;
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, group.modelBuffer);
+    for (let index = 0; index < group.count; index++) {
+      const { start, count } = mesh.ranges[group.instances[index * instanceFloats + 18]];
+      instanceAttributes(gl, index * instanceStride);
+      gl.drawElementsInstanced(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, start * Uint16Array.BYTES_PER_ELEMENT, 1);
+    }
+  }
+
+  return {
+    resize(width, height) {
+      sizeDepthTarget(gl, sceneDepthTarget, width, height);
+      gl.activeTexture(gl.TEXTURE2);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB8, width, height, 0, gl.RGB, gl.UNSIGNED_BYTE, null);
+    },
+    reset() { reflectorGaps.fill(NaN); },
+    draw({ blocks, reflectionBlend, view, eye, rearLightPower, inkTime, width, height, backdrop }) {
+      for (const group of groups) group.count = 0;
+      blocks.forEach((block, index) => {
+        const group = groups[block.material];
+        const offset = group.count++ * instanceFloats;
+        writeBlock(group.instances, offset, block);
+        group.instances[offset + 16] = block.scale;
+        group.instances[offset + 17] = index;
+        group.instances[offset + 18] = block.shape ?? 0;
+        const matrix = group.instances;
+        reflectorCenters.set(matrix.subarray(offset + 12, offset + 15), index * 4);
+        reflectorCenters[index * 4 + 3] = block.scale;
+        reflectorColors.set(reflectionColors[block.material], index * 3);
+        const reflectorTips = mesh.ranges?.[block.shape].tips ?? tetrapodAxes;
+        reflectorTips.forEach(([x, y, z], arm) => {
+          const start = (index * 4 + arm) * 3;
+          for (let axis = 0; axis < 3; axis++) {
+            reflectorArms[start + axis] = matrix[offset + 12 + axis]
+              + 1.26 * (matrix[offset + axis] * x + matrix[offset + 4 + axis] * y + matrix[offset + 8 + axis] * z);
+          }
+        });
+        const neighbors = blocks.flatMap((other, id) => {
+          if (other === block) return [];
+          const [x, y, z] = other.center;
+          const distance = Math.hypot(x - block.center[0], y - block.center[1], z - block.center[2]);
+          const pair = index * blockCapacity + id;
+          const gap = distance - 1.15 * (block.scale + other.scale);
+          const previousGap = reflectorGaps[pair];
+          const easedGap = Number.isNaN(previousGap) ? gap : previousGap + (gap - previousGap) * reflectionBlend;
+          reflectorGaps[pair] = easedGap;
+          return [{ id, gap: easedGap }];
+        });
+        neighbors.sort((a, b) => a.gap - b.gap);
+        const cutoff = neighbors[reflectionSlots]?.gap ?? Infinity;
+        for (let i = 0; i < Math.min(reflectionSlots, neighbors.length); i++) {
+          const { id, gap } = neighbors[i];
+          const slot = index * reflectionSlots + i;
+          closestReflectors[slot] = id;
+          // A neighbor reaches zero contribution as it crosses the boundary of the shortlist.
+          const proximity = 1 - smoothStep(0.18, 2.65, gap);
+          reflectorWeights[slot] = proximity * smoothStep(0, 0.72, cutoff - gap);
+        }
+      });
+      for (const group of groups) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, group.modelBuffer);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, group.instances, 0, group.count * instanceFloats);
+      }
+
+      gl.bindFramebuffer(gl.FRAMEBUFFER, shadowTarget.buffer);
+      gl.viewport(0, 0, shadowSize, shadowSize);
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      gl.useProgram(depthProgram);
+      gl.uniformMatrix4fv(depthView, false, shadowView);
+      drawGroup(concreteGroup);
+
+      gl.bindFramebuffer(gl.FRAMEBUFFER, sceneDepthTarget.buffer);
+      gl.viewport(0, 0, width, height);
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      gl.uniformMatrix4fv(depthView, false, view);
+      drawGroup(concreteGroup);
+      drawGroup(iceGroup);
+
+      backdrop(rearLightPower);
+      gl.useProgram(main);
+      gl.uniformMatrix4fv(uniforms.view, false, view);
+      gl.uniform3fv(uniforms.cameraPosition, eye);
+      gl.uniform2f(uniforms.viewport, width, height);
+      gl.uniform1f(uniforms.inkTime, inkTime);
+      gl.uniform1f(uniforms.rearLightPower, rearLightPower);
+      gl.uniform4fv(uniforms.reflectorCenters, reflectorCenters);
+      gl.uniform3fv(uniforms.reflectorArms, reflectorArms);
+      gl.uniform3fv(uniforms.reflectorColors, reflectorColors);
+      gl.uniform4iv(uniforms.closestReflectors, closestReflectors);
+      gl.uniform4fv(uniforms.reflectorWeights, reflectorWeights);
+      gl.activeTexture(gl.TEXTURE2);
+      // Capture concrete for ice, then capture the ice as well for the clearer glass.
+      for (const group of groups) {
+        if (group !== concreteGroup) {
+          gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, width, height);
+        }
+        gl.uniform1i(uniforms.materialPass, group.material);
+        drawGroup(group);
+      }
+    },
+  };
+}
+
+async function startScene(gl, surface, canvas, {
+  loadMesh = loadTetrapodMesh,
+  loadDistance = loadTetrapodDistance,
+  createMotion = ({ narrow }) => createBlockMotion(narrow),
+  motionRate = () => 1,
+  createModelPainter,
+  polishedGlass = false,
+} = {}) {
+  const [mesh, concrete, field] = await Promise.all([
+    loadMesh(), createModelPainter ? null : loadConcreteTexture(gl), createModelPainter ? null : loadDistance(),
+  ]);
+  const models = createModelPainter
+    ? createModelPainter(gl, mesh, { program, writeBlock, lightDirection, camera, blockCapacity })
+    : createSolidModelPainter(gl, mesh, concrete, field, polishedGlass);
+  const background = program(gl, backdropVertex, backdropFragment);
+  const backdropLight = gl.getUniformLocation(background, 'rearLightPower');
+  const maxBufferSize = Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE), gl.getParameter(gl.MAX_RENDERBUFFER_SIZE));
+  gl.enable(gl.DEPTH_TEST);
+  gl.enable(gl.CULL_FACE);
+  gl.clearColor(0, 0, 0, 1);
+
   let scene;
   let narrow;
+  let layout;
   let eyeDepth, eye, focalX, focalY, view;
   let frame = 0;
   let lastRender = 0;
   let nextRender = 0;
   let renderScale = 1;
+  let pixelScale = 1;
   let gpuFence = null;
   let gpuFenceTime = 0;
   let gpuFenceLate = false;
@@ -716,11 +885,6 @@ async function startScene(gl) {
 
   function schedule() {
     if (!frame && visible && !contextLost && !document.hidden) frame = requestAnimationFrame(draw);
-  }
-
-  function drawGroup(group) {
-    gl.bindVertexArray(group.vao);
-    gl.drawElementsInstanced(gl.TRIANGLES, mesh.indices.length, gl.UNSIGNED_SHORT, 0, group.count);
   }
 
   function resetFrameTiming() {
@@ -756,11 +920,17 @@ async function startScene(gl) {
     if (!clientWidth || !clientHeight) return;
     const aspect = clientWidth / clientHeight;
     const compact = aspect < 1.18;
+    eyeDepth = compact ? Math.max(7.5, 4.55 + 1.55 / aspect) : Math.max(8.5, 1.65 + 11.4 / aspect);
+    focalY = compact ? 1.71 : 2.07;
+    focalX = focalY / aspect;
+    layout = { narrow: compact, eyeDepth, eyeHeight, focalX, focalY };
     if (compact !== narrow) {
       narrow = compact;
-      scene = createBlockMotion(narrow);
-      reflectorGaps.fill(NaN);
+      scene = createMotion(layout, mesh);
+      models.reset();
       previous = null;
+    } else {
+      scene.fit?.(layout);
     }
     const pixelBudget = clientWidth <= 640 ? 1_320_000 : 2_400_000;
     const scale = Math.min(Math.max(1.20, devicePixelRatio || 1), 2.0,
@@ -768,20 +938,28 @@ async function startScene(gl) {
       maxBufferSize / Math.max(clientWidth, clientHeight)) * renderScale;
     const width = Math.max(1, Math.round(clientWidth * scale));
     const height = Math.max(1, Math.round(clientHeight * scale));
+    pixelScale = width / clientWidth;
     if (!view || canvas.width !== width || canvas.height !== height) {
       canvas.width = width;
       canvas.height = height;
-      sizeDepthTarget(gl, sceneDepthTarget, width, height);
-      gl.activeTexture(gl.TEXTURE2);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB8, width, height, 0, gl.RGB, gl.UNSIGNED_BYTE, null);
+      models.resize?.(width, height);
     }
-    eyeDepth = narrow ? Math.max(7.5, 4.55 + 1.55 / aspect) : Math.max(8.5, 1.65 + 11.4 / aspect);
     eye = [camera.back[0] * eyeDepth, eyeHeight, camera.back[2] * eyeDepth];
-    focalY = narrow ? 1.71 : 2.07;
-    focalX = focalY / aspect;
     view = perspective(camera, eye, focalX, focalY);
     dirty = true;
     schedule();
+  }
+
+  function backdrop(power) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.useProgram(background);
+    gl.uniform1f(backdropLight, power);
+    gl.disable(gl.DEPTH_TEST);
+    gl.bindVertexArray(null);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.enable(gl.DEPTH_TEST);
   }
 
   function draw(now) {
@@ -790,6 +968,7 @@ async function startScene(gl) {
     const animated = !motionPreference.matches;
     if (!dirty && !animated) return;
     let reflectionBlend = 1;
+    let simulationStep = 0;
     if (animated) {
       trackGpuProgress(now);
       // Keep pointer updates on the same display schedule as idle motion.
@@ -800,102 +979,19 @@ async function startScene(gl) {
       if (!lastRender) nextRender = now;
       nextRender += frameInterval * Math.max(1, 1 + Math.floor((now - nextRender) / frameInterval));
       const dt = Math.min(.05, Math.max(.001, (now - (lastRender || now - 16)) / 1000));
-      scene.step(dt);
-      inkTime += dt;
+      simulationStep = dt * motionRate(dt);
+      scene.step(simulationStep);
+      inkTime += simulationStep;
       reflectionBlend = 1 - Math.exp(-dt / 0.14);
     }
     lightingStart ??= now;
     const rearLightPower = animated ? lightIntensity(now - lightingStart, 320, 1500) : 1;
     lastRender = now;
     dirty = false;
-    for (const group of groups) group.count = 0;
-    scene.blocks.forEach((block, index) => {
-      const group = groups[block.material];
-      const offset = group.count++ * instanceFloats;
-      writeBlock(group.instances, offset, block);
-      group.instances[offset + 16] = block.scale;
-      group.instances[offset + 17] = index;
-      const matrix = group.instances;
-      reflectorCenters.set(matrix.subarray(offset + 12, offset + 15), index * 4);
-      reflectorCenters[index * 4 + 3] = block.scale;
-      reflectorColors.set(reflectionColors[block.material], index * 3);
-      tetrapodAxes.forEach(([x, y, z], arm) => {
-        const start = (index * 4 + arm) * 3;
-        for (let axis = 0; axis < 3; axis++) {
-          reflectorArms[start + axis] = matrix[offset + 12 + axis]
-            + 1.26 * (matrix[offset + axis] * x + matrix[offset + 4 + axis] * y + matrix[offset + 8 + axis] * z);
-        }
-      });
-      const neighbors = scene.blocks.flatMap((other, id) => {
-        if (other === block) return [];
-        const [x, y, z] = other.center;
-        const distance = Math.hypot(x - block.center[0], y - block.center[1], z - block.center[2]);
-        const pair = index * blockCapacity + id;
-        const gap = distance - 1.15 * (block.scale + other.scale);
-        const previousGap = reflectorGaps[pair];
-        const easedGap = Number.isNaN(previousGap) ? gap : previousGap + (gap - previousGap) * reflectionBlend;
-        reflectorGaps[pair] = easedGap;
-        return [{ id, gap: easedGap }];
-      });
-      neighbors.sort((a, b) => a.gap - b.gap);
-      const cutoff = neighbors[reflectionSlots].gap;
-      for (let i = 0; i < reflectionSlots; i++) {
-        const { id, gap } = neighbors[i];
-        const slot = index * reflectionSlots + i;
-        closestReflectors[slot] = id;
-        // A neighbor reaches zero contribution as it crosses the boundary of the shortlist.
-        const proximity = 1 - smoothStep(0.18, 2.65, gap);
-        reflectorWeights[slot] = proximity * smoothStep(0, 0.72, cutoff - gap);
-      }
+    models.draw({
+      blocks: scene.blocks, reflectionBlend, view, eye, rearLightPower, inkTime, simulationStep,
+      width: canvas.width, height: canvas.height, pixelScale, backdrop,
     });
-    for (const group of groups) {
-      gl.bindBuffer(gl.ARRAY_BUFFER, group.modelBuffer);
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, group.instances, 0, group.count * instanceFloats);
-    }
-
-    gl.bindFramebuffer(gl.FRAMEBUFFER, shadowTarget.buffer);
-    gl.viewport(0, 0, shadowSize, shadowSize);
-    gl.clear(gl.DEPTH_BUFFER_BIT);
-    gl.useProgram(depthProgram);
-    gl.uniformMatrix4fv(depthView, false, shadowView);
-    drawGroup(concreteGroup);
-
-    gl.bindFramebuffer(gl.FRAMEBUFFER, sceneDepthTarget.buffer);
-    gl.viewport(0, 0, canvas.width, canvas.height);
-    gl.clear(gl.DEPTH_BUFFER_BIT);
-    gl.uniformMatrix4fv(depthView, false, view);
-    drawGroup(concreteGroup);
-    drawGroup(iceGroup);
-
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, canvas.width, canvas.height);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.useProgram(backdrop);
-    gl.uniform1f(backdropLight, rearLightPower);
-    gl.disable(gl.DEPTH_TEST);
-    gl.bindVertexArray(null);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.enable(gl.DEPTH_TEST);
-    gl.useProgram(main);
-    gl.uniformMatrix4fv(uniforms.view, false, view);
-    gl.uniform3fv(uniforms.cameraPosition, eye);
-    gl.uniform2f(uniforms.viewport, canvas.width, canvas.height);
-    gl.uniform1f(uniforms.inkTime, inkTime);
-    gl.uniform1f(uniforms.rearLightPower, rearLightPower);
-    gl.uniform4fv(uniforms.reflectorCenters, reflectorCenters);
-    gl.uniform3fv(uniforms.reflectorArms, reflectorArms);
-    gl.uniform3fv(uniforms.reflectorColors, reflectorColors);
-    gl.uniform4iv(uniforms.closestReflectors, closestReflectors);
-    gl.uniform4fv(uniforms.reflectorWeights, reflectorWeights);
-    gl.activeTexture(gl.TEXTURE2);
-    // Capture concrete for ice, then capture the ice as well for the clearer glass.
-    for (const group of groups) {
-      if (group !== concreteGroup) {
-        gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, canvas.width, canvas.height);
-      }
-      gl.uniform1i(uniforms.materialPass, group.material);
-      drawGroup(group);
-    }
     if (animated && rearLightPower === 1 && renderScale > 0.75 && !gpuFence && --framesUntilSample === 0) {
       gpuFence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       gpuFenceTime = now;
@@ -923,7 +1019,9 @@ async function startScene(gl) {
       const { position, time: before } = previous;
       const speed = Math.hypot(point[0] - position[0], point[1] - position[1]) / Math.max(.015, (now - before) / 1000);
       const strength = event.pointerType === 'touch' ? 1 : 2.45;
-      if (scene.push(position, point, speed, eyeDepth, eyeHeight, strength)) {
+      const disturbed = models.push?.(scene.blocks, position, point, speed, eyeDepth, eyeHeight, strength);
+      const moved = scene.push(position, point, speed, eyeDepth, eyeHeight, strength * (models.push ? .38 : 1));
+      if (disturbed || moved) {
         dirty = true;
         schedule();
       }
@@ -936,7 +1034,8 @@ async function startScene(gl) {
     canvas.addEventListener(type, () => { previous = null; }, { passive: true });
   }
   motionPreference.addEventListener('change', () => {
-    scene = createBlockMotion(narrow);
+    if (layout) scene = createMotion(layout, mesh);
+    models.reset();
     resetFrameTiming();
     previous = null;
     dirty = true;
@@ -977,9 +1076,19 @@ async function startScene(gl) {
   resize();
 }
 
-try {
+export async function mountArchitectureScene(surface, options) {
+  const canvas = surface.querySelector('canvas');
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: true });
-  if (gl) await startScene(gl);
-} catch (error) {
-  console.warn('The tetrapod scene could not load.', error);
+  if (!gl) return false;
+  await startScene(gl, surface, canvas, options);
+  return true;
+}
+
+const architectureSurface = document.querySelector('.architecture-surface');
+if (architectureSurface) {
+  try {
+    await mountArchitectureScene(architectureSurface, { polishedGlass: true });
+  } catch (error) {
+    console.warn('The tetrapod scene could not load.', error);
+  }
 }

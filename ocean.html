@@ -1597,7 +1597,7 @@ fn tap(uv: vec2f) -> vec3f { return textureSampleLevel(src, samp, uv, 0.0).rgb; 
 }
 `;
 
-const diveShader = divePresentation ? (await import('./underwater-water.js?v=dive-refraction')).diveOptics : '';
+const diveShader = divePresentation ? (await import('./underwater-water.js?v=dive-vignette')).diveOptics : '';
 const COMPOSITE = FS_TRI + (divePresentation ? FRAME_WGSL : '') + /* wgsl */ `
 struct P { p: vec4f, q: vec4f, ${divePresentation ? 'dive: vec4f,' : ''} };  // p: exposure, bloom, frame, vignette; q: saturation, contrast, warmth, grain
 @group(0) @binding(0) var hdr: texture_2d<f32>;

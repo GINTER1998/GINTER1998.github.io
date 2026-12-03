@@ -1,0 +1,142 @@
+:root {
+  --site-header-height: 68px;
+}
+
+.site-header {
+  box-sizing: border-box;
+  position: relative;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: var(--site-header-height);
+  padding: 0 3%;
+  gap: 38px;
+  background: #020203;
+  color: #f5f5f5;
+  font: 400 13px/1.5 Poppins, Arial, sans-serif;
+  letter-spacing: normal;
+}
+
+.site-header a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.site-header a:focus-visible,
+.site-header button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 4px;
+}
+
+.site-header .brand {
+  font-size: 18px;
+  letter-spacing: -.7px;
+}
+
+.site-header nav {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+  margin: 0;
+  font: inherit;
+  letter-spacing: normal;
+}
+
+.site-header nav a:hover {
+  text-decoration: underline;
+  text-underline-offset: 6px;
+}
+
+.site-header-actions,
+.site-header .socials {
+  display: flex;
+  align-items: center;
+}
+
+.site-header-actions {
+  gap: 20px;
+  margin-inline-start: auto;
+}
+
+.site-header .socials {
+  gap: 16px;
+  margin: 0;
+}
+
+.site-header .socials a {
+  justify-content: center;
+  min-width: 24px;
+}
+
+.site-header .socials svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+}
+
+.site-header .socials .dot {
+  fill: currentColor;
+  stroke: none;
+}
+
+.site-header .socials .linkedin {
+  font: bold 20px/1 Arial, sans-serif;
+}
+
+@media (max-width: 60rem) {
+  .site-header {
+    gap: 24px;
+    padding-inline: 4%;
+  }
+
+  .site-header nav {
+    gap: 18px;
+  }
+}
+
+@media (max-width: 40rem) {
+  :root {
+    --site-header-height: 92px;
+  }
+
+  .site-header {
+    height: auto;
+    min-height: var(--site-header-height);
+    flex-wrap: wrap;
+    gap: 0 12px;
+    padding: 6px 6%;
+    font-size: 12px;
+  }
+
+  .site-header .brand {
+    font-size: 17px;
+  }
+
+  .site-header nav {
+    flex: 0 0 100%;
+    flex-wrap: wrap;
+    order: 1;
+    justify-content: space-between;
+    gap: 0 12px;
+  }
+
+  .site-header-actions,
+  .site-header .socials {
+    gap: 10px;
+  }
+
+  .site-header a,
+  .site-header button {
+    min-height: 40px;
+  }
+}

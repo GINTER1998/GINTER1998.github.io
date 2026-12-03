@@ -1,9 +1,16 @@
-import './scenes.js?v=20261128-independent';
+// Retain older portfolio bookmarks after moving sections to their own pages.
+const bookmarkDestinations = new Map([
+  ['#work', 'projects.html'],
+  ['#games', 'projects.html'],
+  ['#archive', 'projects.html#archive'],
+  ['#about', 'contact.html'],
+  ['#contact', 'contact.html'],
+]);
 
-// Retain older portfolio bookmarks after moving the work to its own page.
-function followWorkBookmark() {
-  if (location.hash === '#work' || location.hash === '#games') location.replace('projects.html');
-  if (location.hash === '#archive') location.replace('projects.html#archive');
+function followBookmark() {
+  const destination = bookmarkDestinations.get(location.hash);
+  if (destination) location.replace(destination);
 }
-followWorkBookmark();
-window.addEventListener('hashchange', followWorkBookmark);
+
+followBookmark();
+window.addEventListener('hashchange', followBookmark);

@@ -1,0 +1,99 @@
+.dune-spread {
+  position: relative;
+  isolation: isolate;
+  background: #172025;
+}
+
+.dune-spread > .ocean-hero {
+  height: calc(100svh - var(--site-header-height, 68px));
+  max-height: none;
+  background: transparent;
+  pointer-events: none;
+}
+
+.home-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.home-invitation {
+  --work-links-lift: min(24.5svh, 240px);
+  --work-links-padding: clamp(88px, 10vw, 160px);
+  --work-link-size: clamp(36px, 4.75vw, 78px);
+  --work-link-gap: clamp(10px, 1.3vw, 22px);
+  --work-link-row: calc(max(44px, 1.04 * var(--work-link-size)) + var(--work-link-gap));
+  --work-links-offset: max(var(--work-link-row), calc(var(--work-links-lift) - var(--work-links-padding) + 8px));
+  position: relative;
+  display: grid;
+  justify-items: start;
+  gap: var(--work-link-gap);
+  margin-block-start: calc(-1 * var(--work-links-lift));
+  padding-block: calc(var(--work-links-padding) + var(--work-links-offset))
+    calc(var(--work-links-padding) + var(--work-links-lift) - var(--work-links-offset));
+  color: #f4f2ed;
+  background: linear-gradient(180deg, transparent, #070d122d 42%, transparent);
+}
+
+.home-invitation h2 {
+  margin: 0;
+  font-size: var(--work-link-size);
+  line-height: 1.04;
+  letter-spacing: -.055em;
+  text-transform: uppercase;
+}
+
+.home-invitation h2 a {
+  display: inline-flex;
+  align-items: center;
+  gap: .38em;
+  min-height: 44px;
+}
+
+.home-invitation h2 a span {
+  font-size: .42em;
+  opacity: .68;
+}
+
+.home-invitation h2 a:is(:hover, :focus-visible) span {
+  opacity: 1;
+}
+
+.home-invitation a:focus-visible,
+.home-footer a:focus-visible {
+  outline-color: #fff;
+}
+
+.home-footer {
+  position: relative;
+  display: grid;
+  align-items: end;
+  min-height: clamp(180px, 20vw, 320px);
+  color: #dbdedc;
+  background: transparent;
+}
+
+.home-footer .site-footer {
+  width: 100%;
+  max-width: none;
+}
+
+@media (max-width: 48rem) {
+  .home-invitation {
+    --work-links-lift: min(18svh, 146px);
+    --work-links-padding: 76px;
+    --work-link-size: clamp(28px, 7.8vw, 46px);
+  }
+}
+
+@media (any-hover: hover) {
+  .dune-spread :is(.home-invitation, .home-footer) {
+    pointer-events: none;
+  }
+
+  .dune-spread :is(.home-invitation, .home-footer) a {
+    pointer-events: auto;
+  }
+}

@@ -1,0 +1,58 @@
+/* Hallmark · GINTER STUDIO · editorial · existing photography typography and navigation. */
+:root {
+  --guide-paper: #000;
+  --guide-rule: #ffffff40;
+}
+
+.guide-page { --photo-paper: var(--guide-paper); }
+
+.portfolio-guide {
+  width: min(88%, 70rem);
+  padding-block: clamp(28px, 6svh, 64px) clamp(40px, 8svh, 80px);
+}
+
+.portfolio-guide h1 {
+  font-size: clamp(36px, 5.3vw, 76px);
+  margin-block-end: clamp(24px, 4svh, 44px);
+  text-wrap: balance;
+}
+
+.guide-features {
+  border-block-start: 1px solid var(--guide-rule);
+}
+
+.guide-features section {
+  display: grid;
+  grid-template-columns: minmax(0, .86fr) minmax(0, 1.14fr);
+  align-items: start;
+  gap: 12px clamp(20px, 4vw, 56px);
+  padding-block: clamp(16px, 3.2svh, 32px);
+  border-block-end: 1px solid var(--guide-rule);
+}
+
+.guide-features h2 {
+  font-size: clamp(21px, 2.35vw, 32px);
+  line-height: 1.2;
+  letter-spacing: -.036em;
+  text-wrap: initial;
+}
+
+.guide-features a {
+  text-decoration: underline;
+  text-decoration-color: var(--guide-rule);
+  text-underline-offset: .18em;
+}
+
+.guide-features a:is(:hover, :focus-visible, :active) {
+  text-decoration-color: currentColor;
+}
+
+.guide-features p {
+  max-width: 55ch;
+  margin: 0;
+  color: var(--photo-muted);
+}
+
+@media (max-width: 42rem) {
+  .guide-features section { grid-template-columns: minmax(0, 1fr); }
+}

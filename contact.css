@@ -1,0 +1,59 @@
+.contact-page {
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  background: #000;
+  color: #f4f2ed;
+}
+
+.contact-main {
+  flex: 1;
+  display: grid;
+  align-content: center;
+  width: 100%;
+  max-width: 1800px;
+  margin-inline: auto;
+  padding-block: clamp(64px, 9vw, 144px);
+}
+
+.contact-intro h1 {
+  margin: 0;
+  font-size: clamp(43px, 7.4vw, 120px);
+  font-weight: 400;
+  line-height: .98;
+  letter-spacing: -.065em;
+  text-transform: uppercase;
+}
+
+.contact-intro .contact-links {
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  margin-top: 26px;
+  font-size: 14px;
+}
+
+.contact-intro .contact-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.contact-intro .contact-links a:hover {
+  border-color: currentColor;
+}
+
+.contact-page > .site-footer {
+  width: 100%;
+  background: transparent;
+  color: #cbd3d6;
+}
+
+@media (max-width: 48rem) {
+  .contact-main {
+    padding-block: 54px 48px;
+  }
+
+  .contact-intro .contact-links {
+    margin-top: 20px;
+  }
+}

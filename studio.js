@@ -1,4 +1,4 @@
-import { works } from './work-data.js?v=portfolio-20261130';
+import { works } from './work-data.js?v=project-list';
 
 const grid = document.querySelector('#work-grid');
 

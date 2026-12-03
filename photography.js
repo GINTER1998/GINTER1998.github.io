@@ -1,8 +1,8 @@
-import { photographs, series } from './photography-data.js?v=portfolio-20261130';
+import { photographs, series } from './photography-data.js?v=strongest-first';
 import { photoAssets } from './photo-assets.js';
 import { initViewer } from './viewer.js?v=20261128-independent';
-import { createDepthView } from './photography-depth.js?v=portfolio-20261130';
-import './portfolio-scenes.js?v=portfolio-20261130';
+import { createDepthView } from './photography-depth.js?v=cover-camera';
+import './scenes.js?v=series-experiences';
 
 const photoById = new Map(photographs.map(photo => [photo.id, photo]));
 const params = new URLSearchParams(location.search);
@@ -88,7 +88,7 @@ function addCoverParallax(media, art, image, photoId) {
     if (depthReady || !supported) return depthReady;
     const depth = new Image();
     depth.fetchPriority = 'low';
-    depth.src = `assets/photography/depth-${photoId}.png?v=cover-camera`;
+    depth.src = `assets/photography/depth/${photoId}.png?v=cover-camera`;
     depthReady = depth.decode().then(() => depth, () => null);
     return depthReady;
   }
@@ -98,7 +98,7 @@ function addCoverParallax(media, art, image, photoId) {
     if (!lensReady) {
       const plates = ['background', 'foreground'].map(async name => {
         const plate = new Image();
-        plate.src = `assets/photography/camera-${photoId}-${name}.webp`;
+        plate.src = `assets/photography/camera/${photoId}-${name}.webp`;
         await plate.decode();
         return plate;
       });

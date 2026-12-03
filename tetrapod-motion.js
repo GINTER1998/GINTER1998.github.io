@@ -47,14 +47,14 @@ function multiplyQuaternion([ax, ay, az, aw], [bx, by, bz, bw]) {
   ];
 }
 
-function fromAngles(pitch, yaw, roll) {
+export function fromAngles(pitch, yaw, roll) {
   const x = [Math.sin(pitch * .5), 0, 0, Math.cos(pitch * .5)];
   const y = [0, Math.sin(yaw * .5), 0, Math.cos(yaw * .5)];
   const z = [0, 0, Math.sin(roll * .5), Math.cos(roll * .5)];
   return multiplyQuaternion(y, multiplyQuaternion(x, z));
 }
 
-function rotate(out, [x, y, z, w]) {
+export function rotate(out, [x, y, z, w]) {
   out[0] = 1 - 2 * (y * y + z * z);
   out[1] = 2 * (x * y + z * w);
   out[2] = 2 * (x * z - y * w);

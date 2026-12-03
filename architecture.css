@@ -13,7 +13,7 @@
   position: relative;
   isolation: isolate;
   overflow: clip;
-  height: max(480px, calc(100svh - 68px));
+  height: max(480px, calc(100svh - var(--site-header-height, 68px)));
   background: var(--architecture-ground);
 }
 .architecture-surface canvas {
@@ -57,7 +57,7 @@
 .architecture-reader-only { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
 
 @media (max-width: 40rem) {
-  .architecture-surface { height: max(420px, calc(100svh - 112px)); }
+  .architecture-surface { height: max(420px, calc(100svh - var(--site-header-height, 92px))); }
   .architecture-title { padding-bottom: 24px; }
   .architecture-title h1 { font-size: clamp(42px, 12vw, 62px); }
 }

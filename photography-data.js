@@ -6,11 +6,11 @@ export const series = [
     "cover": "landscape-04",
     "spreads": [
       [
-        "landscape-04",
-        "landscape-01",
-        "landscape-05",
-        "dunes",
         "landscape-03",
+        "dunes",
+        "landscape-01",
+        "landscape-04",
+        "landscape-05",
         "landscape-06",
         "landscape-02"
       ]
@@ -23,11 +23,11 @@ export const series = [
     "spreads": [
       [
         "automotive-01",
-        "automotive-06",
-        "automotive-04",
-        "automotive-02",
         "automotive-03",
-        "automotive-05"
+        "automotive-06",
+        "automotive-05",
+        "automotive-04",
+        "automotive-02"
       ]
     ]
   }
