@@ -1,5 +1,5 @@
-import { photographs, series } from './photography-data.js?v=strongest-first';
-import { photoAssets } from './photo-assets.js';
+import { photographs, series } from './photography-data.js?v=expanded-collections';
+import { photoAssets } from './photo-assets.js?v=expanded-collections';
 import { initViewer } from './viewer.js?v=20261128-independent';
 import { createDepthView } from './photography-depth.js?v=cover-camera';
 import './scenes.js?v=series-experiences';
