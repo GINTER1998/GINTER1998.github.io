@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="../site-header.css?v=portfolio-navigation">
   <link rel="stylesheet" href="../site-scroll.css?v=portfolio-rail">
   <script type="module" src="../site-scroll.js?v=portfolio-rail"></script>
+  <style>.project-cover video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; background: #000; }</style>
 </head>
 <body class="project-page">
   <a class="skip" href="#main">Skip to project</a>
@@ -33,9 +34,11 @@
       <h1>P.L.P.</h1>
     </div>
     <figure class="project-cover">
-      <button class="project-image-button" type="button" data-viewer data-viewer-src="../assets/projects/plp.jpg" aria-label="Open Points, Lines and Planes render in full size">
-        <img src="../assets/projects/plp.jpg" alt="Teal lines sweep across a dark plane and rise into a curtain of light." width="1600" height="758" fetchpriority="high">
-      </button>
+      <video controls playsinline preload="metadata" poster="../assets/projects/plp-performance.jpg"
+        width="1920" height="1080" aria-label="Points, Lines and Planes performance footage">
+        <source src="../assets/projects/plp-performance.mp4" type="video/mp4">
+        <a href="../assets/projects/plp-performance.mp4">Watch the P.L.P. performance</a>
+      </video>
     </figure>
     <section class="project-story" aria-labelledby="plp-notes">
       <div><h2 id="plp-notes">Points, Lines and Planes</h2></div>
@@ -53,6 +56,5 @@
     <a href="../index.html">GINTER STUDIO</a>
     <a href="../projects.html">Back to Installation</a>
   </footer>
-  <script type="module" src="../viewer.js?v=20261128-independent"></script>
 </body>
 </html>
