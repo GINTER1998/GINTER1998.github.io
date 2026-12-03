@@ -63,6 +63,10 @@
 
         <h3>Getting the hand to close</h3>
         <p>In an early rig, blended weights made the bone surfaces bend when the joints turned. In Blender, I split the model into rigid mesh pieces and bound each one to a single bone. The pieces kept their shape as the skull turned, the jaw opened, and the fingers curled.</p>
+        <figure class="gashadokuro-reference" id="blender-rig">
+          <img src="../assets/gashadokuro/rigid-bone-binding.webp" alt="The final Gashadokuro skeleton with a yellow skull, purple jaw, and individual finger segments shown in different colors." width="1140" height="760" loading="lazy" decoding="async">
+          <figcaption>Rigid mesh bindings on the final Gashadokuro rig. The colors distinguish the bones that drive the mesh parts.</figcaption>
+        </figure>
         <p>When the hand closed all the way, the little finger passed through the one next to it. I moved its hinge pivots and changed the plane it bent in while keeping the finger segments the same length. After the change, I ran a mesh check on 41 grip poses and found no intersections between fingers.</p>
 
         <h3>Mapping a hand to the figure</h3>
